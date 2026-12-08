@@ -889,6 +889,7 @@
   <div class="glass p-6 rounded-2xl w-full max-w-5xl border border-slate-700 shadow-2xl max-h-[92vh] overflow-y-auto space-y-3">
     <div class="flex items-center justify-between"><h3 id="rsTitle" class="text-base font-bold text-slate-100"></h3><button onclick="closeRptSection()" class="text-slate-400 hover:text-slate-100"><i data-lucide="x" class="w-5 h-5"></i></button></div>
     <input type="hidden" id="rsNo"><div id="rsHint" class="text-[11px] text-amber-300"></div>
+    <div class="flex items-center gap-2 text-[11px] text-slate-400">Claude komutu dili: <select id="rsPromptLang" class="bg-slate-900 border border-slate-700 rounded px-1.5 py-0.5 text-slate-100"><option value="tr">Türkçe</option><option value="en">English</option></select><span>— toplantı notları, gündem, engeller ve görevleri tek komutta toplar; Claude'un yazdığı paragrafı ilgili kutuya yapıştırın.</span></div>
     <div id="rsBody" class="space-y-4"></div>
     <div class="flex items-center justify-between"><select id="rsStatus" class="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-xs text-slate-100"><option value="draft">Taslak</option><option value="ready">Hazır (sorumlu onayladı)</option></select><button onclick="saveRptSection()" class="px-4 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg text-xs font-semibold">Kaydet</button></div>
   </div>
@@ -6948,7 +6949,8 @@ async function generateMidtermReport(lang) {
   const stWord = st => lang === 'tr' ? (st === 'Tamamlandı' ? 'tamamlanmıştır' : st === 'Devam Ediyor' ? 'devam etmektedir' : 'planlanmıştır') : (st === 'Tamamlandı' ? 'has been completed' : st === 'Devam Ediyor' ? 'is in progress' : 'is planned');
   const TRACK2S = { expert_survey: 2, synthetic_agents: 6, model_dev: 4, other_side: 8 };
   let upd = [];
-  try { if (supabaseClient) { const { data } = await supabaseClient.from('meeting_updates').select('week_date,person_id,track_id,done_text,next_text,blockers').gte('week_date', sdate).lte('week_date', edate).order('week_date', { ascending: true }); upd = (data || []).filter(u => (u.done_text || '').trim() || (u.next_text || '').trim()); } } catch (e) { console.warn('meeting_updates', e); }
+  try { if (supabaseClient) { const { data } = await supabaseClient.from('meeting_updates').select('week_date,person_id,track_id,done_text,next_text,agenda_text,blockers').gte('week_date', sdate).lte('week_date', edate).order('week_date', { ascending: true }); upd = (data || []).filter(u => ['done_text', 'next_text', 'agenda_text', 'blockers'].some(k => (u[k] || '').trim())); } } catch (e) { console.warn('meeting_updates', e); }
+  const recsAll = await rptFetchRecords();
   const updFor = s => upd.filter(u => TRACK2S[u.track_id] ? TRACK2S[u.track_id] === s.no : (u.track_id !== '_agenda' && String(s.resp).includes(pName(u.person_id) || '\u0000')));
   const inPeriod = t => (!t.startDate || t.startDate <= edate) && (!t.endDate || t.endDate >= sdate);
   let figN = 0;
@@ -6956,7 +6958,7 @@ async function generateMidtermReport(lang) {
   const pick = (d, key) => { const o = d || {}; return { own: (o[lang] || '').trim(), other: ((lang === 'tr' ? o.en : o.tr) || '').trim() }; };
   const secHTML = streams.map(s => {
     const secRow = RPT.rows['sec_' + s.no], sd = secRow && secRow.data ? secRow.data : {};
-    const pro = rptProse(s, lang, rptUpdFor(s, upd));
+    const pro = rptProse(s, lang, rptUpdFor(s, upd), recsAll);
     const all = rptStreamTasks(s), ts = all.filter(inPeriod).length ? all.filter(inPeriod) : all;
     const ppl = new Set(); ts.forEach(t => (t.taggedIds || []).forEach(id => { const n = pName(id); if (n && !String(s.resp).includes(n)) ppl.add(n); }));
     const stT = (RPT_STATUS[s.status] || RPT_STATUS.ONGOING)[lang].toLowerCase().replace(/^./, c => c.toUpperCase());
@@ -7124,9 +7126,15 @@ async function saveRptContrib() {
 // Otomatik Türkçe taslak metni (düz metin) — sorumlu bunu başlangıç olarak alıp düzenler
 async function rptFetchUpdates() {
   const P = rptPeriod(); let upd = [];
-  try { if (supabaseClient) { const { data } = await supabaseClient.from('meeting_updates').select('week_date,person_id,track_id,done_text,next_text').gte('week_date', P.start).lte('week_date', P.end).order('week_date', { ascending: true }); upd = (data || []).filter(u => (u.done_text || '').trim()); } } catch (e) { console.warn(e); }
+  try { if (supabaseClient) { const { data } = await supabaseClient.from('meeting_updates').select('week_date,person_id,track_id,done_text,next_text,agenda_text,blockers').gte('week_date', P.start).lte('week_date', P.end).order('week_date', { ascending: true }); upd = (data || []).filter(u => ['done_text', 'next_text', 'agenda_text', 'blockers'].some(k => (u[k] || '').trim())); } } catch (e) { console.warn(e); }
   return upd;
 }
+async function rptFetchRecords() {
+  const P = rptPeriod(); let recs = [];
+  try { if (supabaseClient) { const { data } = await supabaseClient.from('meeting_records').select('week_date,track_id,action_text,notes_link').gte('week_date', P.start).lte('week_date', P.end).order('week_date', { ascending: true }); recs = (data || []).filter(r => (r.action_text || '').trim()); } } catch (e) { console.warn(e); }
+  return recs;
+}
+function rptRecFor(s, recs) { return (recs || []).filter(r => RPT_TRACK2S[r.track_id] === s.no); }
 const RPT_TRACK2S = { expert_survey: 2, synthetic_agents: 6, model_dev: 4, other_side: 8 };
 function rptUpdFor(s, upd) {
   const nm = id => ((registeredPeople || []).find(x => x.id === id) || {}).name || '';
@@ -7136,7 +7144,7 @@ function rptUpdFor(s, upd) {
 function rptFmtD(d, lang) { try { return new Date(d + 'T12:00:00').toLocaleDateString(lang === 'tr' ? 'tr-TR' : 'en-GB', { day: 'numeric', month: 'long', year: 'numeric' }); } catch (e) { return d; } }
 function rptJoin(arr, lang) { arr = arr.filter(Boolean); if (arr.length < 2) return arr.join(''); const and = lang === 'tr' ? ' ve ' : ' and '; return arr.slice(0, -1).join(', ') + and + arr[arr.length - 1]; }
 function rptSent(x) { x = String(x || '').replace(/\s+/g, ' ').trim(); return x && !/[.!?]$/.test(x) ? x + '.' : x; }
-function rptProse(s, lang, upd) {
+function rptProse(s, lang, upd, recs) {
   const tr = lang === 'tr', P = rptPeriod(), nm = id => ((registeredPeople || []).find(x => x.id === id) || {}).name || '';
   const all = rptStreamTasks(s), ts = all.filter(t => (!t.startDate || t.startDate <= P.end) && (!t.endDate || t.endDate >= P.start)), tl = ts.length ? ts : all;
   const cs = rptContribs().filter(c => Number(c.stream) === s.no), pr = rptStreamProgress(s), out = { intro: '', subs: {} };
@@ -7144,11 +7152,18 @@ function rptProse(s, lang, upd) {
   if (tl.length) par.push(tr
     ? `Rapor döneminde bu faaliyet kapsamında ${tl.length} çalışma paketi yürütülmüştür. Bunların ${dn} tanesi tamamlanmış, ${tl.length - dn} tanesi ise devam etmekte veya planlanmaktadır; ortalama ilerleme %${pr} düzeyindedir. Çalışma paketleri şunlardır: ${rptJoin(tl.map(t => t.name), lang)}.`
     : `During the reporting period, ${tl.length} work package${tl.length > 1 ? 's were' : ' was'} carried out under this activity. Of these, ${dn} ${dn === 1 ? 'has' : 'have'} been completed and ${tl.length - dn} ${tl.length - dn === 1 ? 'is' : 'are'} in progress or planned, with an average progress of ${pr}%. The work packages are: ${rptJoin(tl.map(t => t.name), lang)}.`);
-  // toplantı güncellemeleri: kişi bazında tek paragraf
-  const byP = {}; (upd || []).forEach(u => { if ((u.done_text || '').trim()) (byP[u.person_id] = byP[u.person_id] || []).push(u); });
-  const upPar = Object.keys(byP).map(pid => { const us = byP[pid], dates = rptJoin(us.map(u => rptFmtD(u.week_date, lang)), lang);
-    return tr ? `${nm(pid)}, ${dates} tarihli toplantılarda şu ilerlemeyi bildirmiştir: ${us.map(u => String(u.done_text).replace(/\s+/g, ' ').trim().replace(/[.!?]$/, '')).join('; ')}.`
-              : `At the meetings of ${dates}, ${nm(pid)} reported the following progress: ${us.map(u => String(u.done_text).replace(/\s+/g, ' ').trim().replace(/[.!?]$/, '')).join('; ')}.`; });
+  // toplantı güncellemeleri: kişi bazında tek, akıcı paragraf (yapılanlar → engeller → sıradaki adımlar)
+  const clean = x => String(x || '').replace(/\s+/g, ' ').trim().replace(/[.!?]$/, '');
+  const byP = {}; (upd || []).forEach(u => { (byP[u.person_id] = byP[u.person_id] || []).push(u); });
+  const upPar = Object.keys(byP).map(pid => { const us = byP[pid], dn = us.filter(u => clean(u.done_text)), bl = us.filter(u => clean(u.blockers)), nx = us.filter(u => clean(u.next_text)), ag = us.filter(u => clean(u.agenda_text));
+    const dates = rptJoin(dn.map(u => rptFmtD(u.week_date, lang)), lang), sents = [];
+    if (dn.length) sents.push(tr ? `${nm(pid)}, ${dates} tarihli toplantılarda şu çalışmaları bildirmiştir: ${dn.map(u => clean(u.done_text)).join('; ')}.` : `At the meetings of ${dates}, ${nm(pid)} reported the following work: ${dn.map(u => clean(u.done_text)).join('; ')}.`);
+    if (bl.length) sents.push(tr ? `Bu süreçte karşılaşılan güçlükler arasında ${bl.map(u => clean(u.blockers)).join('; ')} yer almıştır.` : `Difficulties encountered included ${bl.map(u => clean(u.blockers)).join('; ')}.`);
+    if (ag.length) sents.push(tr ? `Ekibin ele almak istediği gündem maddeleri: ${ag.map(u => clean(u.agenda_text)).join('; ')}.` : `Agenda items raised for discussion: ${ag.map(u => clean(u.agenda_text)).join('; ')}.`);
+    if (nx.length) sents.push(tr ? `Bir sonraki aşamada ${nx.slice(-2).map(u => clean(u.next_text)).join('; ')} planlanmaktadır.` : `The next steps planned are ${nx.slice(-2).map(u => clean(u.next_text)).join('; ')}.`);
+    return sents.join(' '); }).filter(Boolean);
+  const rc = rptRecFor(s, recs);
+  if (rc.length) upPar.push(tr ? `Toplantı notlarında ayrıca şu hususlar kaydedilmiştir: ${rc.map(r => rptFmtD(r.week_date, lang) + ' — ' + clean(r.action_text).slice(0, 280)).join('; ')}.` : `The meeting notes also record the following: ${rc.map(r => rptFmtD(r.week_date, lang) + ' — ' + clean(r.action_text).slice(0, 280)).join('; ')}.`);
   if (upPar.length) par.push(upPar.join(' '));
   const gen = cs.filter(c => !c.sub);
   const dev = gen.filter(c => c.type === 'dev').map(c => rptSent(c.text)); if (dev.length) par.push(dev.join(' '));
@@ -7176,9 +7191,9 @@ async function openRptSection(no) {
   document.getElementById('rsTitle').textContent = `${no}. ${s.title.tr} — Bölüm Metni`;
   const subs = rptStreamTasks(s);
   document.getElementById('rsBody').innerHTML =
-    `<div class="rs-block" data-key="intro"><div class="flex items-center justify-between mb-1"><label class="text-[11px] font-semibold text-slate-200">Bölüm girişi (genel paragraflar)</label><button class="text-[11px] text-indigo-300" onclick="rsFillOne('intro')">Otomatik doldur</button></div>
+    `<div class="rs-block" data-key="intro"><div class="flex items-center justify-between mb-1"><label class="text-[11px] font-semibold text-slate-200">Bölüm girişi (genel paragraflar)</label><span><button class="text-[11px] text-emerald-300 mr-3" onclick="rsCopyPrompt('intro')">Claude'a yazdır (komutu kopyala)</button><button class="text-[11px] text-indigo-300" onclick="rsFillOne('intro')">Otomatik doldur</button></span></div>
       <div class="grid md:grid-cols-2 gap-2"><div><div class="text-[10px] text-slate-500 mb-0.5">Türkçe</div><textarea rows="8" data-l="tr" class="${ta}">${E(d.tr || '')}</textarea></div><div><div class="text-[10px] text-slate-500 mb-0.5">English</div><textarea rows="8" data-l="en" class="${ta}">${E(d.en || '')}</textarea></div></div></div>` +
-    subs.map((t, i) => `<div class="rs-block" data-key="${E(t.id)}"><div class="flex items-center justify-between mb-1"><label class="text-[11px] font-semibold text-slate-200">${no}.${i + 1}. ${E(t.name)}</label><button class="text-[11px] text-indigo-300" onclick="rsFillOne('${E(t.id)}')">Otomatik doldur</button></div>
+    subs.map((t, i) => `<div class="rs-block" data-key="${E(t.id)}"><div class="flex items-center justify-between mb-1"><label class="text-[11px] font-semibold text-slate-200">${no}.${i + 1}. ${E(t.name)}</label><span><button class="text-[11px] text-emerald-300 mr-3" onclick="rsCopyPrompt('${E(t.id)}')">Claude'a yazdır (komutu kopyala)</button><button class="text-[11px] text-indigo-300" onclick="rsFillOne('${E(t.id)}')">Otomatik doldur</button></span></div>
       <div class="grid md:grid-cols-2 gap-2"><div><div class="text-[10px] text-slate-500 mb-0.5">Türkçe</div><textarea rows="5" data-l="tr" class="${ta}">${E((ds[t.id] || {}).tr || '')}</textarea></div><div><div class="text-[10px] text-slate-500 mb-0.5">English</div><textarea rows="5" data-l="en" class="${ta}">${E((ds[t.id] || {}).en || '')}</textarea></div></div></div>`).join('');
   document.getElementById('rsStatus').value = d.status || 'draft';
   window._rsLoadedAt = row ? row.updated_at : null;
@@ -7187,15 +7202,31 @@ async function openRptSection(no) {
   // boş alanları toplantı notları + görevlerden otomatik doldur (Türkçe)
   const empties = Array.from(document.querySelectorAll('#rsBody .rs-block')).filter(b => !b.querySelector('[data-l=tr]').value.trim());
   if (empties.length) {
-    const pr = rptProse(s, 'tr', rptUpdFor(s, await rptFetchUpdates()));
+    const pr = rptProse(s, 'tr', rptUpdFor(s, await rptFetchUpdates()), await rptFetchRecords());
     empties.forEach(b => { const k = b.dataset.key, v = k === 'intro' ? pr.intro : (pr.subs[k] || ''); b.querySelector('[data-l=tr]').value = v; });
     document.getElementById('rsHint').textContent = 'Boş alanlar toplantı güncellemeleri, görevler ve katkılardan otomatik dolduruldu. Lütfen kontrol edip kendi cümlelerinizle düzenleyin.';
   }
 }
+async function rsCopyPrompt(key) {
+  const s = rptStreams().find(x => x.no === Number(document.getElementById('rsNo').value)), blk = document.querySelector(`#rsBody .rs-block[data-key="${key.replace(/"/g, '')}"]`);
+  const lang = document.getElementById('rsPromptLang').value, tr = lang === 'tr', upd = rptUpdFor(s, await rptFetchUpdates()), recs = rptRecFor(s, await rptFetchRecords());
+  const nm = id => ((registeredPeople || []).find(x => x.id === id) || {}).name || id, t = key === 'intro' ? null : (tasks || []).find(x => x.id === key), P = rptPeriod();
+  const tk = t ? [t] : rptStreamTasks(s), cs = rptContribs().filter(c => Number(c.stream) === s.no && (!t || c.sub === t.id || !c.sub));
+  const L = [];
+  L.push(tr ? `Aşağıdaki ham proje verilerini kullanarak bir araştırma projesi ara (midterm) raporunun "${s.no}. ${s.title.tr}${t ? ' — ' + t.name : ''}" bölümü için akademik rapor dilinde, geçmiş zamanlı, üçüncü tekil şahıs, AKICI PARAGRAFLAR halinde (madde işareti ve liste kullanmadan) 2-4 paragraf yaz. Verilerde olmayan rakam/olay uydurma; bilinmeyen yerlere [xx: ...] koy. Aynı konudaki bilgileri birleştir, tekrarları ele. Dönem: ${P.start} – ${P.end}.`
+    : `Using the raw project data below, write 2-4 paragraphs for the section "${s.no}. ${s.title.en}${t ? ' — ' + t.name : ''}" of a research project midterm report, in formal academic report English, past tense, third person, as FLOWING PARAGRAPHS (no bullet points or lists). Do not invent figures or events that are not in the data; put [xx: ...] where information is missing. Merge related information and remove repetition. Period: ${P.start} – ${P.end}.`);
+  L.push('\n## ' + (tr ? 'Çalışma paketleri' : 'Work packages')); tk.forEach(x => L.push(`- ${x.name} (${x.startDate} – ${x.endDate}), ${x.status}, %${x.progress || 0}${x.notes ? '; ' + x.notes : ''}${(x.weeklyTodos || []).filter(w => w.text).length ? '; to-do: ' + (x.weeklyTodos || []).filter(w => w.text).map(w => w.text + ' [' + w.status + ']').join(' | ') : ''}`));
+  if (upd.length) { L.push('\n## ' + (tr ? 'Haftalık toplantı güncellemeleri' : 'Weekly meeting updates')); upd.forEach(u => L.push(`- ${u.week_date} · ${nm(u.person_id)}${u.done_text ? ' · yapılanlar: ' + u.done_text : ''}${u.blockers ? ' · engeller: ' + u.blockers : ''}${u.next_text ? ' · sıradaki: ' + u.next_text : ''}${u.agenda_text ? ' · gündem: ' + u.agenda_text : ''}`)); }
+  if (recs.length) { L.push('\n## ' + (tr ? 'Toplantı notları' : 'Meeting notes')); recs.forEach(r => L.push(`- ${r.week_date}: ${String(r.action_text).replace(/\s+/g, ' ').slice(0, 600)}`)); }
+  if (cs.length) { L.push('\n## ' + (tr ? 'Ekip katkıları' : 'Team contributions')); cs.forEach(c => L.push(`- [${c.type}] ${c.date || ''} ${c.label ? c.label + ': ' + c.value : (c.text || c.url || '')}`)); }
+  const cur = (blk.querySelector('[data-l=tr]').value || '').trim(); if (cur) L.push('\n## ' + (tr ? 'Mevcut taslak (geliştir)' : 'Current draft (improve)') + '\n' + cur);
+  const txt = L.join('\n');
+  try { await navigator.clipboard.writeText(txt); showMiniToast && showMiniToast('Komut kopyalandı. Claude\'a yapıştırın, çıkan metni kutuya koyun.'); } catch (e) { prompt('Kopyalayıp Claude\'a yapıştırın:', txt); }
+}
 async function rsFillOne(key) {
   const s = rptStreams().find(x => x.no === Number(document.getElementById('rsNo').value)), blk = document.querySelector(`#rsBody .rs-block[data-key="${key.replace(/"/g, '')}"]`);
-  const upd = rptUpdFor(s, await rptFetchUpdates());
-  [['tr', 'Türkçe'], ['en', 'English']].forEach(([l]) => { const t = blk.querySelector(`[data-l=${l}]`); if (t.value.trim() && !confirm((l === 'tr' ? 'Türkçe' : 'English') + ' metnin üzerine yazılsın mı?')) return; const pr = rptProse(s, l, upd); t.value = key === 'intro' ? pr.intro : (pr.subs[key] || ''); });
+  const upd = rptUpdFor(s, await rptFetchUpdates()), recs = await rptFetchRecords();
+  [['tr', 'Türkçe'], ['en', 'English']].forEach(([l]) => { const t = blk.querySelector(`[data-l=${l}]`); if (t.value.trim() && !confirm((l === 'tr' ? 'Türkçe' : 'English') + ' metnin üzerine yazılsın mı?')) return; const pr = rptProse(s, l, upd, recs); t.value = key === 'intro' ? pr.intro : (pr.subs[key] || ''); });
 }
 function closeRptSection() { document.getElementById('rptSectionModal').classList.add('hidden'); renderDashboardSummary(); }
 async function saveRptSection() {
