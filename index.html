@@ -577,8 +577,10 @@
           <select id="rptLangSel" class="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-xs text-slate-100"><option value="en">English</option><option value="tr">Türkçe</option></select>
           <button onclick="generateMidtermReport()" class="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg text-xs font-semibold">Raporu Üret</button>
           <button onclick="openRptEditor()" class="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-100 rounded-lg text-xs font-semibold">Rapor Verisi (düzenle)</button>
+          <button onclick="openRptContrib()" class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-xs font-semibold">+ Rapor katkısı ekle</button>
           <span id="rptMissingNote" class="text-[11px] text-slate-400"></span>
         </div>
+        <div id="rptReadiness" class="bg-slate-900/60 border border-slate-800 rounded-xl p-3"></div>
         <div class="overflow-x-auto">
           <table class="w-full text-left text-xs text-slate-300 border border-slate-800 rounded-xl overflow-hidden">
             <thead class="bg-slate-900 text-slate-400 uppercase tracking-wider">
@@ -668,6 +670,7 @@
         <div class="flex items-center gap-2 flex-wrap">
           <a href="https://sabanciuniv.zoom.us/j/96437394095" target="_blank" rel="noopener" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-semibold transition"><i data-lucide="video" class="w-3.5 h-3.5"></i>Zoom'a katıl</a>
           <button onclick="mtgOpenMyUpdate()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-semibold transition"><i data-lucide="pencil-line" class="w-3.5 h-3.5"></i><span id="mtgMyUpdateLbl">Güncellememi gir</span></button>
+          <button onclick="openRptContrib()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-semibold transition"><i data-lucide="file-plus" class="w-3.5 h-3.5"></i>Rapor katkısı</button>
           <button onclick="openMeetingModal('mtgScheduleModal')" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-semibold transition"><i data-lucide="clock" class="w-3.5 h-3.5"></i>Saat planı</button>
           <button id="mtgImportBtn" onclick="openMeetingModal('mtgImportModal')" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-semibold transition"><i data-lucide="clipboard-paste" class="w-3.5 h-3.5"></i>Dosyadan içe aktar</button>
         </div>
@@ -847,6 +850,34 @@
       </div>
     </div>
     <div id="aiReportContainer" class="space-y-6 bg-slate-900/90 p-6 rounded-xl border border-slate-800 text-xs leading-relaxed"></div>
+  </div>
+</div>
+
+<div id="rptContribModal" class="fixed inset-0 z-50 hidden flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+  <div class="glass p-6 rounded-2xl w-full max-w-xl border border-slate-700 shadow-2xl max-h-[92vh] overflow-y-auto space-y-3">
+    <div class="flex items-center justify-between"><h3 class="text-base font-bold text-slate-100">Rapor katkısı ekle</h3><button onclick="closeRptContrib()" class="text-slate-400 hover:text-slate-100"><i data-lucide="x" class="w-5 h-5"></i></button></div>
+    <p class="text-[11px] text-slate-400">Raporda kullanılacak gelişme, rakam, karar veya kaynak. Türkçe yazabilirsiniz.</p>
+    <div class="grid grid-cols-2 gap-2">
+      <div><label class="block text-[11px] text-slate-300 mb-1">Faaliyet</label><select id="rcStream" onchange="rptContribSubs()" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-xs text-slate-100"></select></div>
+      <div><label class="block text-[11px] text-slate-300 mb-1">Alt başlık (görev)</label><select id="rcSub" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-xs text-slate-100"></select></div>
+      <div><label class="block text-[11px] text-slate-300 mb-1">Tür</label><select id="rcType" onchange="rptContribType()" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-xs text-slate-100"><option value="dev">Gelişme / sonuç</option><option value="fig">Rakam (örn. 1.544 dosya)</option><option value="dec">Karar (tarihli)</option><option value="src">Kaynak linki</option><option value="open">Açık konu / eksik bilgi</option></select></div>
+      <div><label class="block text-[11px] text-slate-300 mb-1">Tarih</label><input type="date" id="rcDate" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-xs text-slate-100"></div>
+    </div>
+    <div id="rcFig" class="hidden grid grid-cols-2 gap-2"><div><label class="block text-[11px] text-slate-300 mb-1">Etiket</label><input id="rcLabel" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-xs text-slate-100" placeholder="taranmış PDF dosyası"></div><div><label class="block text-[11px] text-slate-300 mb-1">Değer</label><input id="rcValue" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-xs text-slate-100" placeholder="1.544"></div></div>
+    <div id="rcUrlRow" class="hidden"><label class="block text-[11px] text-slate-300 mb-1">Link</label><input id="rcUrl" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-xs text-slate-100" placeholder="https://drive.google.com/..."></div>
+    <div><label class="block text-[11px] text-slate-300 mb-1">Açıklama</label><textarea id="rcText" rows="4" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-xs text-slate-100" placeholder="Ne yapıldı, neden önemli, sonuç ne?"></textarea></div>
+    <div class="flex justify-end"><button onclick="saveRptContrib()" class="px-4 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg text-xs font-semibold">Ekle</button></div>
+    <div><div class="text-[11px] font-semibold text-slate-300 mb-1">Bu faaliyetteki katkılar</div><div id="rcList"></div></div>
+  </div>
+</div>
+<div id="rptSectionModal" class="fixed inset-0 z-50 hidden flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+  <div class="glass p-6 rounded-2xl w-full max-w-3xl border border-slate-700 shadow-2xl max-h-[92vh] overflow-y-auto space-y-3">
+    <div class="flex items-center justify-between"><h3 id="rsTitle" class="text-base font-bold text-slate-100"></h3><button onclick="closeRptSection()" class="text-slate-400 hover:text-slate-100"><i data-lucide="x" class="w-5 h-5"></i></button></div>
+    <input type="hidden" id="rsNo">
+    <div class="flex justify-between items-center"><label class="text-[11px] font-semibold text-slate-300">Türkçe bölüm metni (paragraf paragraf)</label><button onclick="rsFillAuto()" class="px-2.5 py-1 bg-slate-800 border border-slate-700 text-slate-200 rounded-lg text-[11px]">Otomatik taslağı doldur</button></div>
+    <textarea id="rsTr" rows="12" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-100 leading-relaxed"></textarea>
+    <div><label class="block text-[11px] font-semibold text-slate-300 mb-1">İngilizce metin (çeviri; boşsa raporda Türkçe metin çevrilecek notuyla çıkar)</label><textarea id="rsEn" rows="8" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-100 leading-relaxed"></textarea></div>
+    <div class="flex items-center justify-between"><select id="rsStatus" class="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-xs text-slate-100"><option value="draft">Taslak</option><option value="ready">Hazır (sorumlu onayladı)</option></select><button onclick="saveRptSection()" class="px-4 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg text-xs font-semibold">Kaydet</button></div>
   </div>
 </div>
 
@@ -6773,7 +6804,10 @@ const RPT_L = {
     appA: 'Ek A — Toplantı kaydı', appB: 'Ek B — Açık aksiyon maddeleri', sessions: 'Oturumlar', date: 'Tarih', action: 'Aksiyon', open: 'AÇIK', none: '—', tbd: '[doldurulacak]', done: 'tamamlandı', of: '/' }
 };
 const RPT = { rows: {}, loaded: false, tableMissing: false, lang: 'en', dirty: new Set() };
-const rptMgr = () => !!currentUser && ['p1', 'p2'].includes(currentUser.id);
+const rptMe = () => { try { return getCurrentPersonId(); } catch (e) { return null; } };
+const rptMgr = () => ['p1', 'p2'].includes(rptMe());
+const rptMyName = () => ((registeredPeople || []).find(p => p.id === rptMe()) || {}).name || (currentUser ? currentUser.name : '');
+const rptCanSection = st => rptMgr() || String(st.resp || '').includes(rptMyName());
 const rptLang = (o, lang) => (o && (o[lang] || o.en || o.tr)) || '';
 const rptLines = s => String(s || '').split(/\n+/).map(x => x.trim()).filter(Boolean);
 
@@ -6847,6 +6881,7 @@ function renderDashboardSummary() {
   });
   const rest = tasks.filter(t => !used.has(t.id));
   if (rest.length) tbody.insertAdjacentHTML('beforeend', `<tr class="bg-slate-900/80"><td colspan="4" class="p-3 border-b border-slate-700 font-bold text-slate-100">Diğer görevler</td></tr>` + rest.map(taskRow).join(''));
+  renderRptReadiness();
   const m = document.getElementById('rptMissingNote');
   if (m) { const miss = rptMissing(); m.textContent = RPT.tableMissing ? 'Rapor verisi tablosu yok: report_schema.sql çalıştırılmalı (şimdilik varsayılanlar gösteriliyor).' : (miss.length ? `Rapor için ${miss.length} alan eksik (Rapor Verisi'nden doldurun).` : 'Rapor alanları tamam.'); }
 }
@@ -6915,7 +6950,10 @@ async function generateMidtermReport(lang) {
     let h = `<h2 style="text-transform:none;font-size:14px">${s.no}. ${E(rptLang(s.title, lang))} (${E(stT)})</h2>
       <div style="font-size:10.5px;margin-bottom:5px"><b>${L.responsible}: ${E(String(s.resp).split(/\s*;\s*/).slice(0, 2).join(', '))}</b> | ${lang === 'tr' ? 'Katkıda bulunanlar' : 'Contributors'}: ${E(Array.from(ppl).join(', ') || String(s.resp).split(/\s*;\s*/).slice(2).join(', ') || '—')}</div>`;
     const done = ts.filter(t => t.status === 'Tamamlandı').length;
-    h += rptLines(rptLang(s.summary, lang)).length ? para(s.summary) : (ts.length
+    const secRow = RPT.rows['sec_' + s.no], secTxt = secRow && secRow.data ? (secRow.data[lang] || '') : '', secFb = secRow && secRow.data ? (secRow.data.tr || secRow.data.en || '') : '';
+    const sec = secTxt || (rptLines(rptLang(s.summary, lang)).length ? rptLang(s.summary, lang) : '');
+    if (secTxt || (secFb && !sec)) h += (secTxt ? '' : `<p style="font-size:11px">${Y(lang === 'tr' ? 'metin İngilizce çevrilecek' : 'text to be translated into English')}</p>`) + rptLines(secTxt || secFb).map(x => `<p style="font-size:11px;margin:3px 0">${E(x)}</p>`).join('');
+    else h += sec ? para(s.summary) : (ts.length
       ? `<p style="font-size:11px;margin:3px 0">${lang === 'tr' ? `Rapor döneminde bu faaliyet kapsamında ${ts.length} çalışma paketi izlenmiştir; ${done} tanesi tamamlanmış, ${ts.length - done} tanesi devam etmekte veya planlanmaktadır (ortalama ilerleme %${pr}).` : `Under this activity, ${ts.length} work package${ts.length > 1 ? 's were' : ' was'} tracked during the reporting period; ${done} ${done === 1 ? 'has' : 'have'} been completed and ${ts.length - done} ${ts.length - done === 1 ? 'is' : 'are'} in progress or planned (average progress ${pr}%).`} ${Y(lang === 'tr' ? 'dönemin ana gelişmesini ve rakamları ekleyin' : 'add the main development of the period and key figures')}</p>`
       : `<p style="font-size:11px;margin:3px 0">${Y(lang === 'tr' ? 'bu bölüm için paragraf yazın; bağlı görev yok' : 'write this section; no work packages are linked')}</p>`);
     ts.forEach((t, i) => {
@@ -6926,6 +6964,13 @@ async function generateMidtermReport(lang) {
         <p style="font-size:11px;margin:3px 0">${lang === 'tr' ? `${E(t.name)} (${E(fmtD(t.startDate))} – ${E(fmtD(t.endDate))}) %${t.progress || 0} ilerlemeyle ${stWord(t.status)}.` : `${E(t.name)} (${E(fmtD(t.startDate))} – ${E(fmtD(t.endDate))}) ${stWord(t.status)}, at ${t.progress || 0}% progress.`}${t.notes ? ' ' + E(t.notes) : ''}</p>
         ${wTodoPara(t) ? `<p style="font-size:11px;margin:3px 0">${E(wTodoPara(t))}</p>` : ''}`;
     });
+    const cs = rptContribs().filter(c => Number(c.stream) === s.no);
+    const figs = cs.filter(c => c.type === 'fig' && c.label), decs = cs.filter(c => c.type === 'dec'), devs = cs.filter(c => c.type === 'dev'), srcs = cs.filter(c => c.type === 'src' && c.url), opens = cs.filter(c => c.type === 'open');
+    if (figs.length) h += `<table style="margin:6px 0"><thead><tr>${figs.map(c => `<th style="text-align:center">${E(c.label)}</th>`).join('')}</tr></thead><tbody><tr>${figs.map(c => `<td style="text-align:center"><b>${E(c.value || '')}</b></td>`).join('')}</tr></tbody></table>`;
+    if (devs.length && !secTxt) h += devs.map(c => `<p style="font-size:11px;margin:3px 0">${c.date ? E(fmtD(c.date)) + ' — ' : ''}${E(c.text)}</p>`).join('');
+    if (decs.length) h += `<div style="font-size:11px;font-weight:700;margin-top:6px">${lang === 'tr' ? 'Kararlar' : 'Decisions'}</div><ul style="font-size:11px;margin:3px 0 3px 16px">${decs.map(c => `<li>${c.date ? E(fmtD(c.date)) + ': ' : ''}${E(c.text)}</li>`).join('')}</ul>`;
+    if (srcs.length) h += `<p style="font-size:10px"><i>${lang === 'tr' ? 'Kaynaklar' : 'Sources'}:</i> ${srcs.map(c => `${E(c.text || c.url)} (${E(c.url)})`).join(' · ')}</p>`;
+    if (opens.length) h += opens.map(c => `<p style="font-size:11px">${Y(c.text)}</p>`).join('');
     const us = updFor(s);
     if (us.length) {
       h += `<h3 style="margin-top:9px;font-size:12px">${lang === 'tr' ? 'Haftalık toplantılarda bildirilen gelişmeler' : 'Progress reported in the weekly meetings'}</h3>` +
@@ -7035,6 +7080,80 @@ async function saveRptEditor() {
     for (const id of Array.from(RPT.dirty)) { const r = RPT.rows[id]; if (r) await rptSaveRow(id, r.kind, r.data, r.sort); RPT.dirty.delete(id); }
     btn.textContent = 'Kaydedildi ✓'; setTimeout(() => { btn.textContent = 'Kaydet'; }, 1500);
   } catch (e) { alert('Kaydedilemedi: ' + e.message); } finally { btn.disabled = false; }
+}
+
+// ---- Rapor katkıları (ekip girer) ve Bölüm Taslağı (sorumlu düzenler)
+const RPT_CTYPES = { dev: 'Gelişme / sonuç', fig: 'Rakam (örn. 1.544 dosya)', dec: 'Karar (tarihli)', src: 'Kaynak linki', open: 'Açık konu / eksik bilgi' };
+function rptContribs() { return Object.values(RPT.rows).filter(r => r.kind === 'contrib').map(r => r.data).sort((a, b) => String(a.date || '').localeCompare(String(b.date || ''))); }
+function rptContribSubs() {
+  const st = Number(document.getElementById('rcStream').value), sObj = rptStreams().find(x => x.no === st);
+  const ts = sObj ? rptStreamTasks(sObj) : [];
+  document.getElementById('rcSub').innerHTML = '<option value="">(genel — alt başlık yok)</option>' + ts.map(t => `<option value="${escapeHtml(t.id)}">${escapeHtml(t.name)}</option>`).join('');
+  rptContribList();
+}
+function rptContribType() { const t = document.getElementById('rcType').value; document.getElementById('rcFig').classList.toggle('hidden', t !== 'fig'); document.getElementById('rcUrlRow').classList.toggle('hidden', t !== 'src'); }
+async function openRptContrib(streamNo) {
+  await loadReportData();
+  const me = rptMyName(), ss = rptStreams();
+  const mine = ss.find(x => String(x.resp).includes(me));
+  document.getElementById('rcStream').innerHTML = ss.map(x => `<option value="${x.no}">${x.no}. ${escapeHtml(x.title.tr)}</option>`).join('');
+  document.getElementById('rcStream').value = String(streamNo || (mine ? mine.no : 1));
+  document.getElementById('rcDate').value = new Date().toISOString().slice(0, 10);
+  ['rcText', 'rcLabel', 'rcValue', 'rcUrl'].forEach(i => document.getElementById(i).value = '');
+  document.getElementById('rcType').value = 'dev'; rptContribType(); rptContribSubs();
+  document.getElementById('rptContribModal').classList.remove('hidden'); lucide.createIcons();
+}
+function closeRptContrib() { document.getElementById('rptContribModal').classList.add('hidden'); renderDashboardSummary(); }
+function rptContribList() {
+  const st = Number(document.getElementById('rcStream').value), me = rptMe(), E = escapeHtml;
+  const rs = Object.values(RPT.rows).filter(r => r.kind === 'contrib' && Number(r.data.stream) === st).sort((a, b) => String(b.data.date || '').localeCompare(String(a.data.date || '')));
+  document.getElementById('rcList').innerHTML = rs.length ? rs.map(r => { const d = r.data, pn = ((registeredPeople || []).find(p => p.id === d.person_id) || {}).name || '';
+    return `<div class="flex justify-between gap-2 text-[11px] border-b border-slate-800 py-1"><div><span class="text-slate-500">${E(d.date || '')} · ${E(RPT_CTYPES[d.type] || d.type)} · ${E(pn)}</span><br>${E(d.label ? d.label + ': ' + d.value : (d.text || d.url || ''))}</div>${(d.person_id === me || rptMgr()) ? `<button class="text-red-400" onclick="rptDelContrib('${r.id}')">Sil</button>` : ''}</div>`; }).join('') : '<div class="text-[11px] text-slate-500">Bu faaliyet için henüz katkı yok.</div>';
+}
+async function rptDelContrib(id) { if (!confirm('Bu katkı silinsin mi?')) return; try { const { error } = await supabaseClient.from('report_data').delete().eq('id', id); if (error) throw error; delete RPT.rows[id]; rptContribList(); } catch (e) { alert('Silinemedi: ' + e.message); } }
+async function saveRptContrib() {
+  const g = i => document.getElementById(i).value.trim(), type = g('rcType');
+  const d = { stream: Number(g('rcStream')), sub: g('rcSub'), type, date: g('rcDate'), text: g('rcText'), label: g('rcLabel'), value: g('rcValue'), url: g('rcUrl'), person_id: rptMe() };
+  if (!d.person_id) { alert('Kişi bilgisi bulunamadı.'); return; }
+  if (type === 'fig' ? !(d.label && d.value) : !(d.text || d.url)) { alert(type === 'fig' ? 'Rakam için etiket ve değer girin.' : 'Metin girin.'); return; }
+  try { await rptSaveRow('c_' + Date.now() + '_' + d.person_id, 'contrib', d, Date.now() % 1e9); ['rcText', 'rcLabel', 'rcValue', 'rcUrl'].forEach(i => document.getElementById(i).value = ''); rptContribList(); }
+  catch (e) { alert('Kaydedilemedi: ' + e.message + (RPT.tableMissing ? '\nreport_schema.sql çalıştırılmalı.' : '')); }
+}
+// Otomatik Türkçe taslak metni (düz metin) — sorumlu bunu başlangıç olarak alıp düzenler
+function rptAutoDraftTR(s) {
+  const ts = rptStreamTasks(s), cs = rptContribs().filter(c => Number(c.stream) === s.no), pr = rptStreamProgress(s), out = [];
+  if (ts.length) { const dn = ts.filter(t => t.status === 'Tamamlandı').length; out.push(`Rapor döneminde bu faaliyet kapsamında ${ts.length} çalışma paketi izlenmiş; ${dn} tanesi tamamlanmış, ${ts.length - dn} tanesi devam etmekte veya planlanmaktadır (ortalama ilerleme %${pr}).`); ts.forEach(t => out.push(`${t.name}: %${t.progress || 0}, ${t.status}.${t.notes ? ' ' + t.notes : ''}`)); }
+  cs.filter(c => c.type === 'dev').forEach(c => out.push(c.text));
+  const f = cs.filter(c => c.type === 'fig' && c.label); if (f.length) out.push('Öne çıkan rakamlar: ' + f.map(c => `${c.label}: ${c.value}`).join('; ') + '.');
+  cs.filter(c => c.type === 'dec').forEach(c => out.push(`Karar${c.date ? ' (' + c.date + ')' : ''}: ${c.text}`));
+  return out.join('\n\n');
+}
+async function openRptSection(no) {
+  await loadReportData();
+  const s = rptStreams().find(x => x.no === no); if (!s) return;
+  if (!rptCanSection(s)) { alert('Bu bölümü yalnızca sorumluları ve yöneticiler düzenleyebilir.'); return; }
+  const row = RPT.rows['sec_' + no], d = row ? row.data : {};
+  document.getElementById('rsNo').value = no;
+  document.getElementById('rsTitle').textContent = `${no}. ${s.title.tr} — Bölüm Taslağı`;
+  document.getElementById('rsTr').value = d.tr || ''; document.getElementById('rsEn').value = d.en || '';
+  document.getElementById('rsStatus').value = d.status || 'draft';
+  document.getElementById('rptSectionModal').classList.remove('hidden');
+}
+function rsFillAuto() { const s = rptStreams().find(x => x.no === Number(document.getElementById('rsNo').value)); const t = document.getElementById('rsTr'); if (t.value.trim() && !confirm('Mevcut metnin üzerine yazılsın mı?')) return; t.value = rptAutoDraftTR(s); }
+function closeRptSection() { document.getElementById('rptSectionModal').classList.add('hidden'); renderDashboardSummary(); }
+async function saveRptSection() {
+  const no = Number(document.getElementById('rsNo').value);
+  try { await rptSaveRow('sec_' + no, 'section', { no, tr: document.getElementById('rsTr').value, en: document.getElementById('rsEn').value, status: document.getElementById('rsStatus').value, by: rptMyName(), person_id: rptMe(), at: new Date().toISOString() }, no); closeRptSection(); }
+  catch (e) { alert('Kaydedilemedi: ' + e.message + (RPT.tableMissing ? '\nreport_schema.sql çalıştırılmalı.' : '')); }
+}
+function renderRptReadiness() {
+  const box = document.getElementById('rptReadiness'); if (!box) return;
+  const cs = rptContribs(), E = escapeHtml;
+  box.innerHTML = `<div class="text-xs font-bold text-slate-100 mb-2">Rapor hazırlık durumu <span class="font-normal text-slate-400">· bölüm sorumluları kendi bölümünü açıp metni düzenler</span></div><div class="overflow-x-auto"><table class="w-full text-[11px] text-slate-300"><thead class="text-slate-500"><tr><th class="text-left p-1.5">Bölüm</th><th class="text-left p-1.5">Sorumlu</th><th class="p-1.5">Katkı</th><th class="p-1.5">Son katkı</th><th class="p-1.5">Metin</th><th class="p-1.5"></th></tr></thead><tbody>` +
+    rptStreams().map(s => { const mine = cs.filter(c => Number(c.stream) === s.no), last = mine.length ? mine[mine.length - 1].date : '—', row = RPT.rows['sec_' + s.no], st = row ? row.data.status : null;
+      const badge = st === 'ready' ? '<span class="text-emerald-400">Hazır ✓</span>' : (row && (row.data.tr || row.data.en) ? '<span class="text-amber-400">Taslak</span>' : '<span class="text-slate-500">Yok</span>');
+      return `<tr class="border-t border-slate-800"><td class="p-1.5">${s.no}. ${E(s.title.tr)}</td><td class="p-1.5 text-slate-400">${E(String(s.lead))}</td><td class="p-1.5 text-center">${mine.length}</td><td class="p-1.5 text-center">${E(last || '—')}</td><td class="p-1.5 text-center">${badge}</td>
+        <td class="p-1.5 whitespace-nowrap"><button class="text-indigo-400 mr-2" onclick="openRptContrib(${s.no})">+ Katkı</button>${rptCanSection(s) ? `<button class="text-emerald-400" onclick="openRptSection(${s.no})">Bölüm taslağı</button>` : ''}</td></tr>`; }).join('') + '</tbody></table></div>';
 }
 </script>
 </body>
