@@ -6987,7 +6987,7 @@ async function generateMidtermReport(lang) {
     const figBlock = list => { let h = ''; const figs = list.filter(c => c.type === 'fig' && c.label);
       if (figs.length) h += `<table style="margin:6px 0"><thead><tr>${figs.map(c => `<th style="text-align:center">${E(c.label)}</th>`).join('')}</tr></thead><tbody><tr>${figs.map(c => `<td style="text-align:center"><b>${E(c.value || '')}</b></td>`).join('')}</tr></tbody></table>`;
       list.filter(c => c.type === 'img').forEach(c => { figN++; h += c.dataUrl ? `<div style="text-align:center;margin:8px 0;break-inside:avoid"><img src="${c.dataUrl}" style="max-width:100%;max-height:300px"><div style="font-size:10px"><b>${lang === 'tr' ? 'Şekil' : 'Figure'} ${figN}.</b> ${E(c.text || '')}</div></div>` : `<p style="font-size:11px;text-align:center">${Y((lang === 'tr' ? 'Şekil ' : 'Figure ') + figN + ': ' + (c.text || (lang === 'tr' ? 'görsel eklenecek' : 'insert figure')))}</p>`; });
-      const srcs = list.filter(c => c.type === 'src' && c.url); if (srcs.length) h += `<p style="font-size:10px"><i>${lang === 'tr' ? 'Kaynaklar' : 'Sources'}:</i> ${srcs.map(c => `${E(c.text || c.url)} (${E(c.url)})`).join(' · ')}</p>`;
+      const srcs = list.filter(c => c.type === 'src' && c.url); if (srcs.length) h += `<p style="font-size:10px"><i>${lang === 'tr' ? 'Kaynaklar' : 'Sources'}:</i> ${srcs.map(c => `<a href="${E(c.url)}">${E(c.text || c.url)}</a>`).join(' · ')}</p>`;
       list.filter(c => c.type === 'open').forEach(c => { h += `<p style="font-size:11px">${Y(c.text)}</p>`; }); return h; };
     let h = `<h2 style="text-transform:none;font-size:14px">${s.n}. ${E(rptLang(s.title, lang))} (${E(stT)})</h2>
       <div style="font-size:10.5px;margin-bottom:5px"><b>${L.responsible}: ${E(String(s.resp).split(/\s*;\s*/).slice(0, 2).join(', '))}</b> | ${lang === 'tr' ? 'Katkıda bulunanlar' : 'Contributors'}: ${E(Array.from(ppl).join(', ') || String(s.resp).split(/\s*;\s*/).slice(2).join(', ') || '—')}</div>`;
@@ -7212,9 +7212,9 @@ async function openRptSection(no) {
   const subs = rptStreamTasks(s);
   document.getElementById('rsBody').innerHTML =
     `<div class="rs-block" data-key="intro"><div class="flex items-center justify-between mb-1"><label class="text-[11px] font-semibold text-slate-200">Bölüm girişi (genel paragraflar)</label><span><button class="text-[11px] text-emerald-300 mr-3" onclick="rsCopyPrompt('intro')">Claude'a yazdır (komutu kopyala)</button><button class="text-[11px] text-indigo-300" onclick="rsFillOne('intro')">Otomatik doldur</button></span></div>
-      <div class="grid md:grid-cols-2 gap-2"><div><div class="text-[10px] text-slate-500 mb-0.5">Türkçe</div><textarea rows="8" data-l="tr" class="${ta}">${E(d.tr || '')}</textarea></div><div><div class="text-[10px] text-slate-500 mb-0.5">English</div><textarea rows="8" data-l="en" class="${ta}">${E(d.en || '')}</textarea></div></div>${rsImgRow('intro')}</div>` +
+      <div class="grid md:grid-cols-2 gap-2"><div><div class="text-[10px] text-slate-500 mb-0.5">Türkçe</div><textarea rows="8" data-l="tr" class="${ta}">${E(d.tr || '')}</textarea></div><div><div class="text-[10px] text-slate-500 mb-0.5">English</div><textarea rows="8" data-l="en" class="${ta}">${E(d.en || '')}</textarea></div></div>${rsSrcRow('intro')}${rsImgRow('intro')}</div>` +
     subs.map((t, i) => `<div class="rs-block" data-key="${E(t.id)}"><div class="flex items-center justify-between mb-1"><label class="text-[11px] font-semibold text-slate-200">${s.n}.${i + 1}. ${E(t.name)}</label><span><button class="text-[11px] text-emerald-300 mr-3" onclick="rsCopyPrompt('${E(t.id)}')">Claude'a yazdır (komutu kopyala)</button><button class="text-[11px] text-indigo-300" onclick="rsFillOne('${E(t.id)}')">Otomatik doldur</button></span></div>
-      <div class="grid md:grid-cols-2 gap-2"><div><div class="text-[10px] text-slate-500 mb-0.5">Türkçe</div><textarea rows="5" data-l="tr" class="${ta}">${E((ds[t.id] || {}).tr || '')}</textarea></div><div><div class="text-[10px] text-slate-500 mb-0.5">English</div><textarea rows="5" data-l="en" class="${ta}">${E((ds[t.id] || {}).en || '')}</textarea></div></div>${rsImgRow(t.id)}</div>`).join('');
+      <div class="grid md:grid-cols-2 gap-2"><div><div class="text-[10px] text-slate-500 mb-0.5">Türkçe</div><textarea rows="5" data-l="tr" class="${ta}">${E((ds[t.id] || {}).tr || '')}</textarea></div><div><div class="text-[10px] text-slate-500 mb-0.5">English</div><textarea rows="5" data-l="en" class="${ta}">${E((ds[t.id] || {}).en || '')}</textarea></div></div>${rsSrcRow(t.id)}${rsImgRow(t.id)}</div>`).join('');
   document.getElementById('rsStatus').value = d.status || 'draft';
   window._rsLoadedAt = row ? row.updated_at : null;
   document.getElementById('rsHint').textContent = '';
@@ -7227,6 +7227,20 @@ async function openRptSection(no) {
     document.getElementById('rsHint').textContent = 'Boş alanlar toplantı güncellemeleri, görevler ve katkılardan otomatik dolduruldu. Lütfen kontrol edip kendi cümlelerinizle düzenleyin.';
   }
 }
+function rsSrcs(key) { return Object.values(RPT.rows).filter(r => r.kind === 'contrib' && r.data.type === 'src' && Number(r.data.stream) === rsCurNo() && (r.data.sub || 'intro') === key); }
+function rsSrcsHTML(key) { return rsSrcs(key).map(r => `<div class="flex items-center justify-between gap-2 text-[11px] text-slate-300"><a class="text-indigo-300 truncate" href="${escapeHtml(r.data.url)}" target="_blank" rel="noopener">${escapeHtml(r.data.text || r.data.url)}</a><button class="text-red-400" onclick="rsDelSrc('${r.id}','${escapeHtml(key)}')">Sil</button></div>`).join('') || '<div class="text-[10px] text-slate-600">Henüz kaynak yok</div>'; }
+function rsSrcRow(key) {
+  const k = escapeHtml(key), inp = 'bg-slate-900 border border-slate-700 rounded px-2 py-1 text-[11px] text-slate-100';
+  return `<div class="mt-1.5 rs-srcwrap" data-k="${k}"><div class="text-[10px] text-slate-500 mb-0.5">Kaynak linkleri (Drive vb.) — rapora "Kaynaklar" olarak girer ve Claude'a okutulur</div><div class="rs-srcs space-y-0.5">${rsSrcsHTML(key)}</div><div class="flex gap-1 mt-1"><input data-f="t" placeholder="Başlık (ör. Criteria Manual v7)" class="${inp} w-1/3"><input data-f="u" placeholder="https://drive.google.com/…" class="${inp} flex-1"><button class="px-2 py-1 rounded bg-slate-800 border border-slate-700 text-slate-200 text-[11px]" onclick="rsAddSrc('${k}', this)">Ekle</button></div></div>`;
+}
+function rsRefreshSrcs(key) { const w = document.querySelector(`#rsBody .rs-srcwrap[data-k="${key.replace(/"/g, '')}"]`); if (w) w.querySelector('.rs-srcs').innerHTML = rsSrcsHTML(key); }
+async function rsAddSrc(key, btn) {
+  const w = btn.closest('.rs-srcwrap'), t = w.querySelector('[data-f=t]'), u = w.querySelector('[data-f=u]'), url = u.value.trim();
+  if (!/^https?:\/\//i.test(url)) { alert('Geçerli bir link girin (https://…).'); return; }
+  const d = { stream: rsCurNo(), sub: key === 'intro' ? '' : key, type: 'src', date: new Date().toISOString().slice(0, 10), text: t.value.trim(), url, person_id: rptMe() };
+  try { await rptSaveRow('c_' + Date.now() + '_' + d.person_id, 'contrib', d, Date.now() % 1e9); t.value = ''; u.value = ''; rsRefreshSrcs(key); } catch (e) { alert('Kaydedilemedi: ' + e.message); }
+}
+async function rsDelSrc(id, key) { try { const { error } = await supabaseClient.from('report_data').delete().eq('id', id); if (error) throw error; delete RPT.rows[id]; rsRefreshSrcs(key); } catch (e) { alert('Silinemedi: ' + e.message); } }
 function rsImgRow(key) {
   return `<div class="mt-1.5"><div class="flex flex-wrap items-center gap-2 text-[11px]"><button class="px-2 py-0.5 rounded bg-slate-800 border border-slate-700 text-slate-200" onclick="rsAddImg('${escapeHtml(key)}', false)">🖼 Görsel ekle</button><button class="px-2 py-0.5 rounded bg-slate-800 border border-slate-700 text-slate-300" onclick="rsAddImg('${escapeHtml(key)}', true)">▭ Görsel yeri ayır</button><span class="text-slate-500">Görseller bu paragrafların altında, "Şekil N" olarak çıkar.</span></div><div class="rs-imgs flex flex-wrap gap-2 mt-1.5" data-k="${escapeHtml(key)}">${rsImgsHTML(key)}</div></div>`;
 }
@@ -7277,6 +7291,39 @@ async function saveRptSection() {
     document.querySelectorAll('#rsBody .rs-block').forEach(b => { const k = b.dataset.key, tr = b.querySelector('[data-l=tr]').value, en = b.querySelector('[data-l=en]').value; if (k === 'intro') { data.tr = tr; data.en = en; } else data.subs[k] = { tr, en }; });
     await rptSaveRow('sec_' + no, 'section', data, no); closeRptSection();
   } catch (e) { alert('Kaydedilemedi: ' + e.message + (RPT.tableMissing ? '\nreport_schema.sql çalıştırılmalı.' : '')); }
+}
+async function rptClaudePackage(download) {
+  const lang = (document.getElementById('rptPkgLang') || {}).value || 'en', tr = lang === 'tr', P = rptPeriod(), ss = rptStreams();
+  const [upd, recs] = [await rptFetchUpdates(), await rptFetchRecords()], nm = id => ((registeredPeople || []).find(x => x.id === id) || {}).name || id, cs = rptContribs();
+  const L = [];
+  L.push(`# DEMIG Midterm Report — ${tr ? 'Claude için girdi paketi' : 'input package for Claude'}`);
+  L.push(`\n## ${tr ? 'Görev' : 'Task'}\n` + (tr
+    ? `Aşağıdaki bölüm yapısına ve linklere göre ${P.title} (${P.start} – ${P.end}) dönemi için DEMIG Midterm Report'un TAM ve SON hâlini Türkçe yaz. Her bölümde önce "Kaynaklar" altındaki Google Drive linklerini Drive bağlantınla OKU; rakamları, sonuçları ve kararları bu dosyalardan ve toplantı notlarından al. Akademik rapor dili, geçmiş zaman, akıcı paragraflar (madde işareti yok; yalnızca yayın/aksiyon listelerinde tablo), ${P.prev} raporunun devamı olarak. Veride olmayan bilgiyi uydurma; eksikleri sarı [xx: ...] ile işaretle. Görsel yerlerini "Şekil N" olarak bırak. Her bölümün başında "Responsible / Contributors" satırı ve "Sources" satırı olsun. Çıktıyı yeni bir Google Doc (veya .docx) olarak oluştur; Drive'daki mevcut rapor dosyalarına DOKUNMA.`
+    : `Using the section structure and links below, write the COMPLETE, FINAL DEMIG Midterm Report in English for ${P.title} (${P.start} – ${P.end}). In each section, first READ the Google Drive files listed under "Sources" with your Drive connection; take figures, results and decisions from those files and from the meeting notes. Use formal academic report language, past tense, flowing paragraphs (no bullet points; tables only for publication/action lists), continuing the ${P.prev}. Do not invent information; mark gaps with yellow [xx: ...]. Leave figure slots as "Figure N". Each section starts with a "Responsible / Contributors" line and a "Sources" line. Create the output as a NEW Google Doc (or .docx); do NOT modify any existing report file in Drive.`));
+  L.push(`\n## ${tr ? 'Rapor yapısı' : 'Report structure'}\nCover · Contents · Introduction and Summary · Progress at a Glance · Section Responsibilities · ${ss.map(s => `${s.n}. ${rptLang(s.title, lang)}`).join(' · ')} · Next Steps · Appendix A (meeting log) · Appendix B (open action items)`);
+  ss.forEach(s => {
+    L.push(`\n---\n\n## ${s.n}. ${rptLang(s.title, lang)} (${(RPT_STATUS[s.status] || RPT_STATUS.ONGOING).en})`);
+    L.push(`${tr ? 'Sorumlular' : 'Responsible'}: ${s.resp} | ${tr ? 'Lider' : 'Lead'}: ${s.lead}`);
+    const mine = cs.filter(c => Number(c.stream) === s.no), srcOf = sub => mine.filter(c => c.type === 'src' && (c.sub || '') === sub);
+    const fmtSrc = list => list.length ? list.map(c => `  - ${c.text || ''} ${c.url}`).join('\n') : `  - (${tr ? 'link yok' : 'no links'})`;
+    L.push(`\n### ${tr ? 'Kaynaklar (Drive — oku)' : 'Sources (Drive — read these)'}\n${fmtSrc(srcOf(''))}`);
+    const row = RPT.rows['sec_' + s.no], d = row ? row.data : {};
+    if ((d.tr || d.en || '').trim()) L.push(`\n### ${tr ? 'Ekibin mevcut metni' : 'Current team text'}\n${(d[lang] || d.tr || d.en || '').trim()}`);
+    rptStreamTasks(s).forEach((t, i) => {
+      L.push(`\n### ${s.n}.${i + 1}. ${t.name}\n${tr ? 'Durum' : 'Status'}: ${t.status}, %${t.progress || 0}, ${t.startDate} – ${t.endDate}${t.notes ? ' — ' + t.notes : ''}${(t.weeklyTodos || []).filter(w => w.text).length ? '\nTo-do: ' + (t.weeklyTodos || []).filter(w => w.text).map(w => `${w.text} [${w.status}]`).join(' | ') : ''}\n${tr ? 'Kaynaklar' : 'Sources'}:\n${fmtSrc(srcOf(t.id))}`);
+      const sd = (d.subs || {})[t.id]; if (sd && (sd.tr || sd.en)) L.push(`${tr ? 'Mevcut metin' : 'Current text'}: ${(sd[lang] || sd.tr || sd.en || '').trim()}`);
+    });
+    mine.filter(c => c.type !== 'src' && c.type !== 'img').forEach(c => L.push(`- [${c.type}] ${c.date || ''} ${c.label ? c.label + ': ' + c.value : (c.text || '')}`));
+    const imgs = mine.filter(c => c.type === 'img'); if (imgs.length) L.push(`${tr ? 'Görsel yerleri' : 'Figure slots'}: ` + imgs.map(c => c.text || '(untitled)').join('; '));
+    const u = rptUpdFor(s, upd); if (u.length) { L.push(`\n#### ${tr ? 'Haftalık toplantı güncellemeleri' : 'Weekly meeting updates'}`); u.forEach(x => L.push(`- ${x.week_date} · ${nm(x.person_id)}${x.done_text ? ' · done: ' + x.done_text : ''}${x.blockers ? ' · blockers: ' + x.blockers : ''}${x.next_text ? ' · next: ' + x.next_text : ''}${x.agenda_text ? ' · agenda: ' + x.agenda_text : ''}`)); }
+    const r = rptRecFor(s, recs); if (r.length) { L.push(`\n#### ${tr ? 'Toplantı notları' : 'Meeting notes'}`); r.forEach(x => L.push(`- ${x.week_date}: ${String(x.action_text).replace(/\s+/g, ' ').slice(0, 700)}`)); }
+  });
+  const open = []; (tasks || []).forEach(t => (t.weeklyTodos || []).forEach(w => { if (w.text && w.status !== 'Tamamlandı') open.push(`- ${((w.assigneeIds || []).map(nm)).join(', ') || '—'}: ${w.text}`); }));
+  L.push(`\n---\n\n## ${tr ? 'Ek B için açık aksiyonlar' : 'Open action items for Appendix B'}\n${open.join('\n') || '-'}`);
+  L.push(`\n## ${tr ? 'Ek A için toplantı tarihleri' : 'Meeting dates for Appendix A'}\n${Array.from(new Set(upd.map(x => x.week_date).concat(recs.map(x => x.week_date)))).sort().join(', ')}`);
+  const txt = L.join('\n');
+  if (download) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([txt], { type: 'text/markdown' })); a.download = 'DEMIG_Midterm_Claude_Paketi_' + lang + '.md'; document.body.appendChild(a); a.click(); a.remove(); return; }
+  try { await navigator.clipboard.writeText(txt); showMiniToast('Paket kopyalandı (' + Math.round(txt.length / 1000) + ' bin karakter). Drive bağlı bir Claude sohbetine yapıştırın.'); } catch (e) { prompt('Kopyalayıp Claude\'a yapıştırın:', txt); }
 }
 function rptTrackLabel(id) { try { for (const k of Object.keys(MEETING_TRACKS)) { const t = MEETING_TRACKS[k].find(x => x.id === id); if (t) return translate(t.labelKey); } } catch (e) {} return id; }
 async function rptSuggestions() {
@@ -7331,7 +7378,7 @@ function renderRptReadiness() {
   box.innerHTML = `<div class="flex flex-wrap items-center justify-between gap-2 mb-3"><div class="text-xs font-bold text-slate-100">${ready}/${ss.length} bölüm hazır</div>
     <div class="flex-1 min-w-[120px] max-w-xs h-1.5 rounded-full bg-slate-800 overflow-hidden"><div class="h-full bg-emerald-500" style="width:${Math.round(ready / ss.length * 100)}%"></div></div>
     <div class="text-[11px] text-slate-400">${mineN && !rptMgr() ? `Sorumlu olduğunuz bölümler: ${mineN} (üstte, vurgulu)` : 'Herkes tüm bölümlere katkı ekleyebilir'}</div></div>
-    <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">${info.map(card).join('')}</div><div class="mt-3"><button class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold" onclick="openRptSecSettings(0)">+ Yeni bölüm aç</button> <span class="text-[11px] text-slate-500">Bölümler her dönem değişebilir: toplantı notları ve görevlerden öneri alın, ekleyin, sıralayın veya kaldırın.</span></div>`;
+    <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">${info.map(card).join('')}</div><div class="mt-3"><button class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold" onclick="openRptSecSettings(0)">+ Yeni bölüm aç</button> <span class="ml-3 text-[11px] text-slate-400">Claude paketi:</span> <select id="rptPkgLang" class="bg-slate-900 border border-slate-700 rounded px-1.5 py-1 text-[11px] text-slate-100"><option value="en">English</option><option value="tr">Türkçe</option></select> <button class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold" onclick="rptClaudePackage(false)">Kopyala</button> <button class="px-3 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-slate-200 text-xs" onclick="rptClaudePackage(true)">.md indir</button> <span class="text-[11px] text-slate-500">Bölümler her dönem değişebilir: toplantı notları ve görevlerden öneri alın, ekleyin, sıralayın veya kaldırın.</span></div>`;
 }
 </script>
 </body>
