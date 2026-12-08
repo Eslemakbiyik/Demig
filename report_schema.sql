@@ -45,3 +45,12 @@ create policy "report_data_member_update" on public.report_data for update to au
   with check (kind in ('contrib', 'section') and public.demig_is_member());
 create policy "report_data_member_delete" on public.report_data for delete to authenticated
   using (kind in ('contrib', 'section') and public.demig_is_member());
+
+-- Tüm ekip üyeleri rapor verisinin tamamını okuyup yazabilir (finans bu tabloda yok).
+drop policy if exists "report_data_write"        on public.report_data;
+drop policy if exists "report_data_member_write"  on public.report_data;
+drop policy if exists "report_data_member_update" on public.report_data;
+drop policy if exists "report_data_member_delete" on public.report_data;
+create policy "report_data_member_write"  on public.report_data for insert to authenticated with check (public.demig_is_member());
+create policy "report_data_member_update" on public.report_data for update to authenticated using (public.demig_is_member()) with check (public.demig_is_member());
+create policy "report_data_member_delete" on public.report_data for delete to authenticated using (public.demig_is_member());
