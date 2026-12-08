@@ -542,7 +542,7 @@
         <div class="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h2 class="text-lg font-bold text-slate-100 flex items-center space-x-2"><i data-lucide="file-plus" class="w-5 h-5 text-emerald-400"></i><span>Rapor Katkısı & Bölüm Taslağı</span></h2>
-            <p class="text-xs text-slate-400 mt-1">6 aylık Midterm raporu için herkes her bölüme katkı ekleyebilir ve bölüm metnini yazabilir. Türkçe yazabilirsiniz; gelişme, rakam, karar ve kaynak linklerini ekleyin.</p>
+            <p class="text-xs text-slate-400 mt-1">Midterm raporu için her bölümün sorumlusu kendi bölümünü yazar. "Bölümü yaz / düzenle" açıldığında taslak, toplantı güncellemeleri ve görevlerden otomatik dolar; siz kontrol edip düzenlersiniz. Türkçe yazabilirsiniz.</p>
           </div>
           <button onclick="openRptContrib()" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-xs font-semibold">+ Rapor katkısı ekle</button>
         </div>
@@ -887,7 +887,7 @@
 <div id="rptSectionModal" class="fixed inset-0 z-50 hidden flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
   <div class="glass p-6 rounded-2xl w-full max-w-3xl border border-slate-700 shadow-2xl max-h-[92vh] overflow-y-auto space-y-3">
     <div class="flex items-center justify-between"><h3 id="rsTitle" class="text-base font-bold text-slate-100"></h3><button onclick="closeRptSection()" class="text-slate-400 hover:text-slate-100"><i data-lucide="x" class="w-5 h-5"></i></button></div>
-    <input type="hidden" id="rsNo">
+    <input type="hidden" id="rsNo"><div id="rsHint" class="text-[11px] text-amber-300"></div>
     <div class="flex justify-between items-center"><label class="text-[11px] font-semibold text-slate-300">Türkçe bölüm metni (paragraf paragraf)</label><button onclick="rsFillAuto()" class="px-2.5 py-1 bg-slate-800 border border-slate-700 text-slate-200 rounded-lg text-[11px]">Otomatik taslağı doldur</button></div>
     <textarea id="rsTr" rows="12" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-100 leading-relaxed"></textarea>
     <div><label class="block text-[11px] font-semibold text-slate-300 mb-1">İngilizce metin (çeviri; boşsa raporda Türkçe metin çevrilecek notuyla çıkar)</label><textarea id="rsEn" rows="8" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-100 leading-relaxed"></textarea></div>
@@ -6821,7 +6821,7 @@ const RPT = { rows: {}, loaded: false, tableMissing: false, lang: 'en', dirty: n
 const rptMe = () => { try { return getCurrentPersonId(); } catch (e) { return null; } };
 const rptMgr = () => ['p1', 'p2'].includes(rptMe());
 const rptMyName = () => ((registeredPeople || []).find(p => p.id === rptMe()) || {}).name || (currentUser ? currentUser.name : '');
-const rptCanSection = st => !!rptMe();
+const rptCanSection = st => !!rptMe() && (rptMgr() || String(st.resp || '').includes(rptMyName()));
 const rptLang = (o, lang) => (o && (o[lang] || o.en || o.tr)) || '';
 const rptLines = s => String(s || '').split(/\n+/).map(x => x.trim()).filter(Boolean);
 
@@ -7110,8 +7110,10 @@ async function openRptContrib(streamNo) {
   await loadReportData();
   const me = rptMyName(), ss = rptStreams();
   const mine = ss.find(x => String(x.resp).includes(me));
-  document.getElementById('rcStream').innerHTML = ss.map(x => `<option value="${x.no}">${x.no}. ${escapeHtml(x.title.tr)}</option>`).join('');
-  document.getElementById('rcStream').value = String(streamNo || (mine ? mine.no : 1));
+  const allowed = ss.filter(rptCanSection);
+  if (!allowed.length) { alert('Rapor katkısını yalnızca bölüm sorumluları ve yöneticiler ekleyebilir.'); return; }
+  document.getElementById('rcStream').innerHTML = allowed.map(x => `<option value="${x.no}">${x.no}. ${escapeHtml(x.title.tr)}</option>`).join('');
+  document.getElementById('rcStream').value = String((allowed.find(x => x.no === streamNo) || allowed.find(x => x === mine) || allowed[0]).no);
   document.getElementById('rcDate').value = new Date().toISOString().slice(0, 10);
   ['rcText', 'rcLabel', 'rcValue', 'rcUrl'].forEach(i => document.getElementById(i).value = '');
   document.getElementById('rcType').value = 'dev'; rptContribType(); rptContribSubs();
@@ -7134,40 +7136,72 @@ async function saveRptContrib() {
   catch (e) { alert('Kaydedilemedi: ' + e.message + (RPT.tableMissing ? '\nreport_schema.sql çalıştırılmalı.' : '')); }
 }
 // Otomatik Türkçe taslak metni (düz metin) — sorumlu bunu başlangıç olarak alıp düzenler
-function rptAutoDraftTR(s) {
+async function rptFetchUpdates() {
+  const P = rptPeriod(); let upd = [];
+  try { if (supabaseClient) { const { data } = await supabaseClient.from('meeting_updates').select('week_date,person_id,track_id,done_text,next_text').gte('week_date', P.start).lte('week_date', P.end).order('week_date', { ascending: true }); upd = (data || []).filter(u => (u.done_text || '').trim()); } } catch (e) { console.warn(e); }
+  return upd;
+}
+const RPT_TRACK2S = { expert_survey: 2, synthetic_agents: 6, model_dev: 4, other_side: 8 };
+function rptUpdFor(s, upd) {
+  const nm = id => ((registeredPeople || []).find(x => x.id === id) || {}).name || '';
+  return upd.filter(u => RPT_TRACK2S[u.track_id] ? RPT_TRACK2S[u.track_id] === s.no : (u.track_id !== '_agenda' && String(s.resp).includes(nm(u.person_id) || '\u0000')));
+}
+// Otomatik Türkçe taslak (düz metin): görevler + katkılar + haftalık toplantı güncellemeleri
+async function rptAutoDraftTR(s) {
   const ts = rptStreamTasks(s), cs = rptContribs().filter(c => Number(c.stream) === s.no), pr = rptStreamProgress(s), out = [];
+  const upd = rptUpdFor(s, await rptFetchUpdates()), nm = id => ((registeredPeople || []).find(x => x.id === id) || {}).name || '';
   if (ts.length) { const dn = ts.filter(t => t.status === 'Tamamlandı').length; out.push(`Rapor döneminde bu faaliyet kapsamında ${ts.length} çalışma paketi izlenmiş; ${dn} tanesi tamamlanmış, ${ts.length - dn} tanesi devam etmekte veya planlanmaktadır (ortalama ilerleme %${pr}).`); ts.forEach(t => out.push(`${t.name}: %${t.progress || 0}, ${t.status}.${t.notes ? ' ' + t.notes : ''}`)); }
+  if (upd.length) { out.push('Haftalık toplantılarda bildirilen gelişmeler:'); upd.forEach(u => out.push(`${u.week_date} — ${nm(u.person_id)}: ${u.done_text.replace(/\s+/g, ' ').trim()}`)); }
   cs.filter(c => c.type === 'dev').forEach(c => out.push(c.text));
   const f = cs.filter(c => c.type === 'fig' && c.label); if (f.length) out.push('Öne çıkan rakamlar: ' + f.map(c => `${c.label}: ${c.value}`).join('; ') + '.');
   cs.filter(c => c.type === 'dec').forEach(c => out.push(`Karar${c.date ? ' (' + c.date + ')' : ''}: ${c.text}`));
   return out.join('\n\n');
 }
 async function openRptSection(no) {
-  await loadReportData();
+  await loadReportData(true);
   const s = rptStreams().find(x => x.no === no); if (!s) return;
-  if (!rptCanSection(s)) { alert('Giriş yapmış olmanız gerekir.'); return; }
+  if (!rptCanSection(s)) { alert('Bu bölümü yalnızca sorumluları ve yöneticiler düzenleyebilir.'); return; }
   const row = RPT.rows['sec_' + no], d = row ? row.data : {};
   document.getElementById('rsNo').value = no;
   document.getElementById('rsTitle').textContent = `${no}. ${s.title.tr} — Bölüm Taslağı`;
   document.getElementById('rsTr').value = d.tr || ''; document.getElementById('rsEn').value = d.en || '';
   document.getElementById('rsStatus').value = d.status || 'draft';
+  window._rsLoadedAt = row ? row.updated_at : null;
+  document.getElementById('rsHint').textContent = '';
   document.getElementById('rptSectionModal').classList.remove('hidden');
+  if (!(d.tr || '').trim()) { document.getElementById('rsTr').value = 'Toplantı notları ve görevlerden taslak hazırlanıyor…'; const t = await rptAutoDraftTR(s); document.getElementById('rsTr').value = t; document.getElementById('rsHint').textContent = 'Taslak toplantı güncellemeleri, görevler ve katkılardan otomatik dolduruldu. Lütfen kontrol edip düzenleyin.'; }
+  document.getElementById('rsTr').focus();
 }
-function rsFillAuto() { const s = rptStreams().find(x => x.no === Number(document.getElementById('rsNo').value)); const t = document.getElementById('rsTr'); if (t.value.trim() && !confirm('Mevcut metnin üzerine yazılsın mı?')) return; t.value = rptAutoDraftTR(s); }
+async function rsFillAuto() { const s = rptStreams().find(x => x.no === Number(document.getElementById('rsNo').value)); const t = document.getElementById('rsTr'); if (t.value.trim() && !confirm('Mevcut metnin üzerine yazılsın mı?')) return; t.value = await rptAutoDraftTR(s); }
 function closeRptSection() { document.getElementById('rptSectionModal').classList.add('hidden'); renderDashboardSummary(); }
 async function saveRptSection() {
   const no = Number(document.getElementById('rsNo').value);
-  try { await rptSaveRow('sec_' + no, 'section', { no, tr: document.getElementById('rsTr').value, en: document.getElementById('rsEn').value, status: document.getElementById('rsStatus').value, by: rptMyName(), person_id: rptMe(), at: new Date().toISOString() }, no); closeRptSection(); }
+  try {
+    if (supabaseClient && window._rsLoadedAt !== undefined) {
+      const { data: cur } = await supabaseClient.from('report_data').select('updated_at,updated_by').eq('id', 'sec_' + no).maybeSingle();
+      if (cur && cur.updated_at !== window._rsLoadedAt && cur.updated_by !== rptMyName() && !confirm(`Bu bölüm siz açtıktan sonra ${cur.updated_by || 'başka biri'} tarafından değiştirilmiş. Üzerine yazılsın mı?`)) return;
+    }
+    await rptSaveRow('sec_' + no, 'section', { no, tr: document.getElementById('rsTr').value, en: document.getElementById('rsEn').value, status: document.getElementById('rsStatus').value, by: rptMyName(), person_id: rptMe(), at: new Date().toISOString() }, no); closeRptSection(); }
   catch (e) { alert('Kaydedilemedi: ' + e.message + (RPT.tableMissing ? '\nreport_schema.sql çalıştırılmalı.' : '')); }
 }
 function renderRptReadiness() {
   const box = document.getElementById('rptReadiness'); if (!box) return;
-  const cs = rptContribs(), E = escapeHtml;
-  box.innerHTML = `<div class="text-xs font-bold text-slate-100 mb-2">Rapor hazırlık durumu <span class="font-normal text-slate-400">· herkes her bölüme katkı ekleyebilir ve metni düzenleyebilir</span></div><div class="overflow-x-auto"><table class="w-full text-[11px] text-slate-300"><thead class="text-slate-500"><tr><th class="text-left p-1.5">Bölüm</th><th class="text-left p-1.5">Sorumlu</th><th class="p-1.5">Katkı</th><th class="p-1.5">Son katkı</th><th class="p-1.5">Metin</th><th class="p-1.5"></th></tr></thead><tbody>` +
-    rptStreams().map(s => { const mine = cs.filter(c => Number(c.stream) === s.no), last = mine.length ? mine[mine.length - 1].date : '—', row = RPT.rows['sec_' + s.no], st = row ? row.data.status : null;
-      const badge = st === 'ready' ? '<span class="text-emerald-400">Hazır ✓</span>' : (row && (row.data.tr || row.data.en) ? '<span class="text-amber-400">Taslak</span>' : '<span class="text-slate-500">Yok</span>');
-      return `<tr class="border-t border-slate-800"><td class="p-1.5">${s.no}. ${E(s.title.tr)}</td><td class="p-1.5 text-slate-400">${E(String(s.lead))}</td><td class="p-1.5 text-center">${mine.length}</td><td class="p-1.5 text-center">${E(last || '—')}</td><td class="p-1.5 text-center">${badge}</td>
-        <td class="p-1.5 whitespace-nowrap"><button class="text-indigo-400 mr-2" onclick="openRptContrib(${s.no})">+ Katkı</button>${rptCanSection(s) ? `<button class="text-emerald-400" onclick="openRptSection(${s.no})">Bölüm taslağı</button>` : ''}</td></tr>`; }).join('') + '</tbody></table></div>';
+  const cs = rptContribs(), E = escapeHtml, ss = rptStreams();
+  const info = ss.map(s => { const row = RPT.rows['sec_' + s.no], st = row ? row.data.status : null, has = !!(row && (row.data.tr || row.data.en)); return { s, can: rptCanSection(s), mine: cs.filter(c => Number(c.stream) === s.no), st, has }; });
+  const ready = info.filter(x => x.st === 'ready').length;
+  info.sort((a, b) => (b.can - a.can) || (a.s.no - b.s.no));
+  const card = x => { const { s, can } = x, last = x.mine.length ? x.mine[x.mine.length - 1].date : null;
+    const badge = x.st === 'ready' ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">Hazır ✓</span>' : (x.has ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/15 text-amber-300 border border-amber-500/30">Taslak</span>' : '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-700/40 text-slate-400 border border-slate-600">Boş</span>');
+    return `<div class="p-3 rounded-xl border ${can ? 'border-indigo-500/40 bg-indigo-950/20' : 'border-slate-800 bg-slate-900/40'} space-y-2">
+      <div class="flex items-start justify-between gap-2"><div class="text-xs font-semibold text-slate-100">${s.no}. ${E(s.title.tr)}</div>${badge}</div>
+      <div class="text-[11px] text-slate-400">Sorumlu: ${E(String(s.resp).split(/\s*;\s*/).slice(0, 3).join(', '))}</div>
+      <div class="text-[11px] text-slate-500">${x.mine.length} katkı${last ? ' · son: ' + E(last) : ''}</div>
+      ${can ? `<div class="flex gap-2 pt-1"><button class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-semibold" onclick="openRptSection(${s.no})">Bölümü yaz / düzenle</button><button class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-[11px]" onclick="openRptContrib(${s.no})">+ Katkı</button></div>` : '<div class="text-[10px] text-slate-600">Salt okunur</div>'}</div>`; };
+  const mineN = info.filter(x => x.can).length;
+  box.innerHTML = `<div class="flex flex-wrap items-center justify-between gap-2 mb-3"><div class="text-xs font-bold text-slate-100">${ready}/${ss.length} bölüm hazır</div>
+    <div class="flex-1 min-w-[120px] max-w-xs h-1.5 rounded-full bg-slate-800 overflow-hidden"><div class="h-full bg-emerald-500" style="width:${Math.round(ready / ss.length * 100)}%"></div></div>
+    <div class="text-[11px] text-slate-400">${mineN && !rptMgr() ? `Sizin bölümleriniz: ${mineN} (üstte, vurgulu)` : (rptMgr() ? 'Yönetici: tüm bölümleri düzenleyebilirsiniz' : 'Henüz sorumlu olduğunuz bölüm yok')}</div></div>
+    <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">${info.map(card).join('')}</div>`;
 }
 </script>
 </body>
