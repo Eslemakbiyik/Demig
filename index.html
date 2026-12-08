@@ -273,6 +273,9 @@
         <button onclick="switchTab('people')" id="tab-people" class="w-full tab-btn px-3.5 py-2.5 rounded-xl text-xs font-medium flex items-center space-x-3 text-slate-400 hover:text-slate-100 hover:bg-slate-800 transition">
           <i data-lucide="users" class="w-4 h-4"></i><span data-i18n="nav_people">Proje Ekibi</span>
         </button>
+        <button onclick="switchTab('report')" id="tab-report" class="w-full tab-btn px-3.5 py-2.5 rounded-xl text-xs font-medium flex items-center space-x-3 text-slate-400 hover:text-slate-100 hover:bg-slate-800 transition">
+          <i data-lucide="file-plus" class="w-4 h-4"></i><span>Rapor Katkısı & Taslak</span>
+        </button>
         <button onclick="switchTab('dashboard')" id="tab-dashboard" class="w-full tab-btn px-3.5 py-2.5 rounded-xl text-xs font-medium flex items-center space-x-3 text-slate-400 hover:text-slate-100 hover:bg-slate-800 transition">
           <i data-lucide="pie-chart" class="w-4 h-4"></i><span data-i18n="nav_dashboard">Yönetici Özet Raporu</span>
         </button>
@@ -534,6 +537,19 @@
       </div>
     </section>
 
+    <section id="view-report" class="hidden space-y-6">
+      <div class="glass p-6 rounded-2xl shadow-xl space-y-4 border border-slate-800">
+        <div class="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 class="text-lg font-bold text-slate-100 flex items-center space-x-2"><i data-lucide="file-plus" class="w-5 h-5 text-emerald-400"></i><span>Rapor Katkısı & Bölüm Taslağı</span></h2>
+            <p class="text-xs text-slate-400 mt-1">6 aylık Midterm raporu için herkes her bölüme katkı ekleyebilir ve bölüm metnini yazabilir. Türkçe yazabilirsiniz; gelişme, rakam, karar ve kaynak linklerini ekleyin.</p>
+          </div>
+          <button onclick="openRptContrib()" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-xs font-semibold">+ Rapor katkısı ekle</button>
+        </div>
+        <div id="rptReadiness" class="bg-slate-900/60 border border-slate-800 rounded-xl p-3"></div>
+      </div>
+    </section>
+
     <section id="view-dashboard" class="hidden space-y-6">
       <div class="glass p-6 rounded-2xl shadow-xl space-y-6 border border-slate-800">
         <div class="space-y-4 pb-4 border-b border-slate-800">
@@ -577,10 +593,8 @@
           <select id="rptLangSel" class="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-xs text-slate-100"><option value="en">English</option><option value="tr">Türkçe</option></select>
           <button onclick="generateMidtermReport()" class="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg text-xs font-semibold">Raporu Üret</button>
           <button onclick="openRptEditor()" class="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-100 rounded-lg text-xs font-semibold">Rapor Verisi (düzenle)</button>
-          <button onclick="openRptContrib()" class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-xs font-semibold">+ Rapor katkısı ekle</button>
           <span id="rptMissingNote" class="text-[11px] text-slate-400"></span>
         </div>
-        <div id="rptReadiness" class="bg-slate-900/60 border border-slate-800 rounded-xl p-3"></div>
         <div class="overflow-x-auto">
           <table class="w-full text-left text-xs text-slate-300 border border-slate-800 rounded-xl overflow-hidden">
             <thead class="bg-slate-900 text-slate-400 uppercase tracking-wider">
@@ -1818,7 +1832,7 @@ function dismissTourWelcome() {
 }
 
 function getActiveTab() {
-  const tabs = ['diagrams', 'tasks', 'people', 'dashboard', 'attendance'];
+  const tabs = ['diagrams', 'tasks', 'people', 'report', 'dashboard', 'attendance'];
   return tabs.find(t => { const v = $id('view-' + t); return v && !v.classList.contains('hidden'); }) || 'diagrams';
 }
 
@@ -4985,7 +4999,7 @@ async function saveProfile() {
 
 function switchTab(tab) {
   if (tab === 'chat') { closeSidebar(); setChatDock(true); return; }
-  ['diagrams', 'tasks', 'people', 'dashboard', 'attendance', 'meetings', 'settings'].forEach(t => {
+  ['diagrams', 'tasks', 'people', 'report', 'dashboard', 'attendance', 'meetings', 'settings'].forEach(t => {
     document.getElementById('view-' + t).classList.add('hidden');
     document.getElementById('tab-' + t).className = "w-full tab-btn px-3.5 py-2.5 rounded-xl text-xs font-medium flex items-center space-x-3 text-slate-400 hover:text-slate-100 hover:bg-slate-800 transition";
   });
@@ -4995,7 +5009,7 @@ function switchTab(tab) {
   if (tab === 'attendance') renderAttendanceTable();
   if (tab === 'meetings') renderMeetingsSection();
   if (tab === 'settings') renderSettings();
-  if (tab === 'dashboard') loadReportData().then(renderDashboardSummary);
+  if (tab === 'dashboard' || tab === 'report') loadReportData().then(renderDashboardSummary);
 }
 
 // =====================================================================
@@ -6807,7 +6821,7 @@ const RPT = { rows: {}, loaded: false, tableMissing: false, lang: 'en', dirty: n
 const rptMe = () => { try { return getCurrentPersonId(); } catch (e) { return null; } };
 const rptMgr = () => ['p1', 'p2'].includes(rptMe());
 const rptMyName = () => ((registeredPeople || []).find(p => p.id === rptMe()) || {}).name || (currentUser ? currentUser.name : '');
-const rptCanSection = st => rptMgr() || String(st.resp || '').includes(rptMyName());
+const rptCanSection = st => !!rptMe();
 const rptLang = (o, lang) => (o && (o[lang] || o.en || o.tr)) || '';
 const rptLines = s => String(s || '').split(/\n+/).map(x => x.trim()).filter(Boolean);
 
@@ -7131,7 +7145,7 @@ function rptAutoDraftTR(s) {
 async function openRptSection(no) {
   await loadReportData();
   const s = rptStreams().find(x => x.no === no); if (!s) return;
-  if (!rptCanSection(s)) { alert('Bu bölümü yalnızca sorumluları ve yöneticiler düzenleyebilir.'); return; }
+  if (!rptCanSection(s)) { alert('Giriş yapmış olmanız gerekir.'); return; }
   const row = RPT.rows['sec_' + no], d = row ? row.data : {};
   document.getElementById('rsNo').value = no;
   document.getElementById('rsTitle').textContent = `${no}. ${s.title.tr} — Bölüm Taslağı`;
@@ -7149,7 +7163,7 @@ async function saveRptSection() {
 function renderRptReadiness() {
   const box = document.getElementById('rptReadiness'); if (!box) return;
   const cs = rptContribs(), E = escapeHtml;
-  box.innerHTML = `<div class="text-xs font-bold text-slate-100 mb-2">Rapor hazırlık durumu <span class="font-normal text-slate-400">· bölüm sorumluları kendi bölümünü açıp metni düzenler</span></div><div class="overflow-x-auto"><table class="w-full text-[11px] text-slate-300"><thead class="text-slate-500"><tr><th class="text-left p-1.5">Bölüm</th><th class="text-left p-1.5">Sorumlu</th><th class="p-1.5">Katkı</th><th class="p-1.5">Son katkı</th><th class="p-1.5">Metin</th><th class="p-1.5"></th></tr></thead><tbody>` +
+  box.innerHTML = `<div class="text-xs font-bold text-slate-100 mb-2">Rapor hazırlık durumu <span class="font-normal text-slate-400">· herkes her bölüme katkı ekleyebilir ve metni düzenleyebilir</span></div><div class="overflow-x-auto"><table class="w-full text-[11px] text-slate-300"><thead class="text-slate-500"><tr><th class="text-left p-1.5">Bölüm</th><th class="text-left p-1.5">Sorumlu</th><th class="p-1.5">Katkı</th><th class="p-1.5">Son katkı</th><th class="p-1.5">Metin</th><th class="p-1.5"></th></tr></thead><tbody>` +
     rptStreams().map(s => { const mine = cs.filter(c => Number(c.stream) === s.no), last = mine.length ? mine[mine.length - 1].date : '—', row = RPT.rows['sec_' + s.no], st = row ? row.data.status : null;
       const badge = st === 'ready' ? '<span class="text-emerald-400">Hazır ✓</span>' : (row && (row.data.tr || row.data.en) ? '<span class="text-amber-400">Taslak</span>' : '<span class="text-slate-500">Yok</span>');
       return `<tr class="border-t border-slate-800"><td class="p-1.5">${s.no}. ${E(s.title.tr)}</td><td class="p-1.5 text-slate-400">${E(String(s.lead))}</td><td class="p-1.5 text-center">${mine.length}</td><td class="p-1.5 text-center">${E(last || '—')}</td><td class="p-1.5 text-center">${badge}</td>
