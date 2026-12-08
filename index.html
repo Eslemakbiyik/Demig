@@ -5476,7 +5476,13 @@ async function mtgUpsertUpdate(row) {
     if (!row.id) { const ex = meetingUpdates.find(u => u.week_date === row.week_date && u.person_id === row.person_id && u.track_id === row.track_id); row.id = ex ? ex.id : 'local' + Date.now(); }
     mtgMergeUpdate(row); localStorage.setItem('demigproject_updates_v1', JSON.stringify(meetingUpdates)); return true;
   }
-  const { data, error } = await supabaseClient.from('meeting_updates').upsert(row, { onConflict: 'week_date,person_id,track_id' }).select();
+  let { data, error } = await supabaseClient.from('meeting_updates').upsert(row, { onConflict: 'week_date,person_id,track_id' }).select();
+  if (error && /row-level security|JWT|permission/i.test(error.message || '')) {
+    // Oturum süresi dolmuş / jeton yenilenmemiş olabilir: yenile ve bir kez daha dene
+    try { await supabaseClient.auth.refreshSession(); } catch (e) {}
+    ({ data, error } = await supabaseClient.from('meeting_updates').upsert(row, { onConflict: 'week_date,person_id,track_id' }).select());
+    if (error) { const ses = await supabaseClient.auth.getSession(); const em = ses && ses.data && ses.data.session ? ses.data.session.user.email : '(oturum yok)'; console.error('RLS', error, 'oturum e-postası:', em, 'kişi:', row.person_id); showMiniToast('Kaydedilemedi: oturumunuz geçersiz görünüyor (' + em + '). Çıkış yapıp adınızı seçerek yeniden girin.'); return false; }
+  }
   if (error) { console.error('Güncelleme kaydedilemedi:', error); showMiniToast('Kaydedilemedi: ' + error.message); return false; }
   mtgMergeUpdate((data && data[0]) || row); return true;
 }
