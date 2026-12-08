@@ -542,7 +542,7 @@
         <div class="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h2 class="text-lg font-bold text-slate-100 flex items-center space-x-2"><i data-lucide="file-plus" class="w-5 h-5 text-emerald-400"></i><span>Rapor Katkısı & Bölüm Taslağı</span></h2>
-            <p class="text-xs text-slate-400 mt-1">Midterm raporu için her bölümün sorumlusu ana yazardır; ancak herkes tüm bölümlere not ve katkı ekleyebilir. "Bölümü yaz / düzenle" açıldığında taslak, toplantı güncellemeleri ve görevlerden otomatik dolar; siz kontrol edip düzenlersiniz. Türkçe yazabilirsiniz.</p>
+            <p class="text-xs text-slate-400 mt-1">Rapor bölümleri her dönem değişebilir: herkes yeni bölüm açabilir, sıralayabilir, görsel ekleyebilir ve tüm bölümleri yazabilir. Öneriler toplantı notları ve görevlerden gelir. "Bölümü yaz / düzenle" açıldığında taslak, toplantı güncellemeleri ve görevlerden otomatik dolar; siz kontrol edip düzenlersiniz. Türkçe yazabilirsiniz.</p>
           </div>
           <button onclick="openRptContrib()" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-xs font-semibold">+ Rapor katkısı ekle</button>
         </div>
@@ -892,6 +892,19 @@
     <div class="flex items-center gap-2 text-[11px] text-slate-400">Claude komutu dili: <select id="rsPromptLang" class="bg-slate-900 border border-slate-700 rounded px-1.5 py-0.5 text-slate-100"><option value="tr">Türkçe</option><option value="en">English</option></select><span>— toplantı notları, gündem, engeller ve görevleri tek komutta toplar; Claude'un yazdığı paragrafı ilgili kutuya yapıştırın.</span></div>
     <div id="rsBody" class="space-y-4"></div>
     <div class="flex items-center justify-between"><select id="rsStatus" class="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-xs text-slate-100"><option value="draft">Taslak</option><option value="ready">Hazır (sorumlu onayladı)</option></select><button onclick="saveRptSection()" class="px-4 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg text-xs font-semibold">Kaydet</button></div>
+  </div>
+</div>
+
+<div id="rptNewSecModal" class="fixed inset-0 z-50 hidden flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+  <div class="glass p-6 rounded-2xl w-full max-w-xl border border-slate-700 shadow-2xl max-h-[92vh] overflow-y-auto space-y-3">
+    <div class="flex items-center justify-between"><h3 id="rnHead" class="text-base font-bold text-slate-100"></h3><button onclick="closeRptSecSettings()" class="text-slate-400 hover:text-slate-100"><i data-lucide="x" class="w-5 h-5"></i></button></div>
+    <input type="hidden" id="rnNo">
+    <div id="rnSug"></div>
+    <div class="grid grid-cols-2 gap-2"><div><label class="block text-[11px] text-slate-300 mb-1">Başlık (Türkçe)</label><input id="rnTr" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-xs text-slate-100"></div><div><label class="block text-[11px] text-slate-300 mb-1">Title (English)</label><input id="rnEn" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-xs text-slate-100"></div></div>
+    <div><label class="block text-[11px] text-slate-300 mb-1">Lider(ler) — ; ile ayırın</label><input id="rnLead" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-xs text-slate-100"></div>
+    <div><label class="block text-[11px] text-slate-300 mb-1">Sorumlular — ; ile ayırın</label><input id="rnResp" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-xs text-slate-100"></div>
+    <div><label class="block text-[11px] text-slate-300 mb-1">Bağlı görev kodları (virgülle; "DEMIG-1." öneki o grubun tüm görevlerini alır)</label><input id="rnTasks" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-xs text-slate-100"></div>
+    <div class="flex justify-between pt-1"><button id="rnDel" onclick="saveRptSecSettings(true)" class="px-3 py-1.5 bg-red-900/40 border border-red-700/50 text-red-300 rounded-lg text-xs">Bölümü kaldır</button><button onclick="saveRptSecSettings(false)" class="px-4 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg text-xs font-semibold">Kaydet</button></div>
   </div>
 </div>
 
@@ -6827,11 +6840,18 @@ const rptLang = (o, lang) => (o && (o[lang] || o.en || o.tr)) || '';
 const rptLines = s => String(s || '').split(/\n+/).map(x => x.trim()).filter(Boolean);
 
 function rptStreams() {
-  return RPT_DEFAULT_STREAMS.map(d => {
-    const row = RPT.rows['s' + d.no];
-    const o = Object.assign({ no: d.no, title: { en: d.en, tr: d.tr }, status: d.status, lead: d.lead.join('; '), resp: d.resp.join('; '), tasks: d.tasks.join(', '), summary: { en: '', tr: '' }, results: { en: '', tr: '' }, next: { en: '', tr: '' } }, row ? row.data : {});
-    return o;
+  const empty = () => ({ summary: { en: '', tr: '' }, results: { en: '', tr: '' }, next: { en: '', tr: '' } });
+  const byNo = {};
+  RPT_DEFAULT_STREAMS.forEach(d => { byNo[d.no] = Object.assign({ no: d.no, title: { en: d.en, tr: d.tr }, status: d.status, lead: d.lead.join('; '), resp: d.resp.join('; '), tasks: d.tasks.join(', '), special: ({ 9: 'admin', 10: 'pubs', 11: 'collab' })[d.no] || '' }, empty()); });
+  Object.values(RPT.rows).filter(r => r.kind === 'stream').forEach(r => {
+    const no = Number(r.data.no || String(r.id).replace(/^s/, '')); if (!no) return;
+    const o = byNo[no] || (byNo[no] = Object.assign({ no, title: { en: '', tr: '' }, status: 'ONGOING', lead: '', resp: '', tasks: '', special: '' }, empty()));
+    Object.assign(o, r.data); o.no = no;
   });
+  const list = Object.values(byNo).filter(o => !o.hidden);
+  list.sort((a, b) => ((a.order != null ? a.order : a.no * 10) - (b.order != null ? b.order : b.no * 10)));
+  list.forEach((o, i) => { o.n = i + 1; if (!o.title.en) o.title.en = o.title.tr; if (!o.title.tr) o.title.tr = o.title.en; });
+  return list;
 }
 function rptStreamTasks(s) {
   const keys = String(s.tasks || '').split(',').map(x => x.trim()).filter(Boolean);
@@ -6867,7 +6887,7 @@ function rptMissing() {
   const p = rptPeriod();
   if (!rptLines(p.summary.en).length) m.push('Dönem özeti (EN)');
   if (!rptLines(p.summary.tr).length) m.push('Dönem özeti (TR)');
-  rptStreams().forEach(s => { ['en', 'tr'].forEach(l => { if (!rptLines(s.summary[l]).length) m.push(`${s.no}. akış özeti (${l.toUpperCase()})`); }); });
+  rptStreams().forEach(s => { ['en', 'tr'].forEach(l => { if (!rptLines(s.summary[l]).length) m.push(`${s.n}. akış özeti (${l.toUpperCase()})`); }); });
   return m;
 }
 
@@ -6885,7 +6905,7 @@ function renderDashboardSummary() {
   const head = (s, ts) => {
     const st = RPT_STATUS[s.status] || RPT_STATUS.ONGOING, pr = rptStreamProgress(s);
     return `<tr class="bg-slate-900/80"><td colspan="4" class="p-3 border-b border-slate-700">
-      <div class="flex flex-wrap items-center gap-2"><span class="font-mono text-slate-500">${s.no}.</span><span class="font-bold text-slate-100">${E(s.title.en)}</span><span class="text-[11px] text-slate-500">${E(s.title.tr)}</span>
+      <div class="flex flex-wrap items-center gap-2"><span class="font-mono text-slate-500">${s.n}.</span><span class="font-bold text-slate-100">${E(s.title.en)}</span><span class="text-[11px] text-slate-500">${E(s.title.tr)}</span>
       <span class="px-2 py-0.5 rounded text-[10px] font-bold" style="background:${st.c}22;color:${st.c};border:1px solid ${st.c}55">${st.tr} / ${st.en}</span>
       ${pr === null ? '' : `<span class="font-mono text-indigo-400 text-[11px]">${pr}%</span>`}</div>
       <div class="text-[11px] text-slate-400 mt-1">Lider: ${E(s.lead)} · Sorumlular: ${E(s.resp)}</div></td></tr>`;
@@ -6966,21 +6986,21 @@ async function generateMidtermReport(lang) {
     const cs = rptContribs().filter(c => Number(c.stream) === s.no);
     const figBlock = list => { let h = ''; const figs = list.filter(c => c.type === 'fig' && c.label);
       if (figs.length) h += `<table style="margin:6px 0"><thead><tr>${figs.map(c => `<th style="text-align:center">${E(c.label)}</th>`).join('')}</tr></thead><tbody><tr>${figs.map(c => `<td style="text-align:center"><b>${E(c.value || '')}</b></td>`).join('')}</tr></tbody></table>`;
-      list.filter(c => c.type === 'img' && c.dataUrl).forEach(c => { figN++; h += `<div style="text-align:center;margin:8px 0;break-inside:avoid"><img src="${c.dataUrl}" style="max-width:100%;max-height:300px"><div style="font-size:10px"><b>${lang === 'tr' ? 'Şekil' : 'Figure'} ${figN}.</b> ${E(c.text || '')}</div></div>`; });
+      list.filter(c => c.type === 'img').forEach(c => { figN++; h += c.dataUrl ? `<div style="text-align:center;margin:8px 0;break-inside:avoid"><img src="${c.dataUrl}" style="max-width:100%;max-height:300px"><div style="font-size:10px"><b>${lang === 'tr' ? 'Şekil' : 'Figure'} ${figN}.</b> ${E(c.text || '')}</div></div>` : `<p style="font-size:11px;text-align:center">${Y((lang === 'tr' ? 'Şekil ' : 'Figure ') + figN + ': ' + (c.text || (lang === 'tr' ? 'görsel eklenecek' : 'insert figure')))}</p>`; });
       const srcs = list.filter(c => c.type === 'src' && c.url); if (srcs.length) h += `<p style="font-size:10px"><i>${lang === 'tr' ? 'Kaynaklar' : 'Sources'}:</i> ${srcs.map(c => `${E(c.text || c.url)} (${E(c.url)})`).join(' · ')}</p>`;
       list.filter(c => c.type === 'open').forEach(c => { h += `<p style="font-size:11px">${Y(c.text)}</p>`; }); return h; };
-    let h = `<h2 style="text-transform:none;font-size:14px">${s.no}. ${E(rptLang(s.title, lang))} (${E(stT)})</h2>
+    let h = `<h2 style="text-transform:none;font-size:14px">${s.n}. ${E(rptLang(s.title, lang))} (${E(stT)})</h2>
       <div style="font-size:10.5px;margin-bottom:5px"><b>${L.responsible}: ${E(String(s.resp).split(/\s*;\s*/).slice(0, 2).join(', '))}</b> | ${lang === 'tr' ? 'Katkıda bulunanlar' : 'Contributors'}: ${E(Array.from(ppl).join(', ') || String(s.resp).split(/\s*;\s*/).slice(2).join(', ') || '—')}</div>`;
     h += text({ tr: sd.tr, en: sd.en }, rptLines(rptLang(s.summary, lang)).length ? rptLang(s.summary, lang) : pro.intro) + figBlock(cs.filter(c => !c.sub));
     ts.forEach((t, i) => {
       const who = (t.taggedIds || []).map(pName).filter(Boolean).join(', ');
-      h += `<h3 style="margin-top:9px;font-size:12px">${s.no}.${i + 1}. ${E(t.name)}</h3><div style="font-size:10.5px"><b>${L.responsible}: ${E(who || '—')}</b></div>${t.link ? `<div style="font-size:10px"><i>${lang === 'tr' ? 'Kaynaklar' : 'Sources'}:</i> ${E(t.link)}</div>` : ''}` + text((sd.subs || {})[t.id], pro.subs[t.id]) + figBlock(cs.filter(c => c.sub === t.id));
+      h += `<h3 style="margin-top:9px;font-size:12px">${s.n}.${i + 1}. ${E(t.name)}</h3><div style="font-size:10.5px"><b>${L.responsible}: ${E(who || '—')}</b></div>${t.link ? `<div style="font-size:10px"><i>${lang === 'tr' ? 'Kaynaklar' : 'Sources'}:</i> ${E(t.link)}</div>` : ''}` + text((sd.subs || {})[t.id], pro.subs[t.id]) + figBlock(cs.filter(c => c.sub === t.id));
     });
     if (rptLines(rptLang(s.results, lang)).length) h += `<div style="font-size:11px;font-weight:700;margin-top:6px">${L.results}</div>` + bullets(s.results);
     if (rptLines(rptLang(s.next, lang)).length) h += `<div style="font-size:11px;font-weight:700;margin-top:6px">${L.nextS}</div>` + bullets(s.next);
-    if (s.no === 9) h += `<h3 style="margin-top:9px">9.1 ${L.admin}</h3>${rptLines(rptLang(P.admin, lang)).length ? para(P.admin) : `<p style="font-size:11px">${Y(lang === 'tr' ? 'bütçe ve satın alma özeti' : 'budget and procurement summary')}</p>`}<h3 style="margin-top:9px">9.2 ${L.team}</h3><table><thead><tr><th>${L.name}</th><th style="width:22%">${L.role}</th><th style="width:13%">${L.start}</th><th style="width:26%">${L.focus}</th></tr></thead><tbody>${teamRows}</tbody></table><h3 style="margin-top:9px">9.3 ${L.visibility}</h3>${rptLines(rptLang(P.visibility, lang)).length ? para(P.visibility) : `<p style="font-size:11px">${Y(lang === 'tr' ? 'web sitesi ve sosyal medya' : 'website and social media')}</p>`}`;
-    if (s.no === 10) h += `<h3 style="margin-top:9px">${L.manus}</h3>${pubTbl('manuscript')}<h3 style="margin-top:9px">${L.abs}</h3>${pubTbl('abstract')}<h3 style="margin-top:9px">${L.pres}</h3>${pubTbl('presentation')}`;
-    if (s.no === 11) h += collabs.length ? `<ul style="font-size:11px;margin:3px 0 3px 16px">${collabs.map(c => `<li><b>${E(c.name || '')}</b> ${E(rptLang(c.text, lang))}</li>`).join('')}</ul>` : `<p style="font-size:11px">${Y(lang === 'tr' ? 'yeni iş birlikleri' : 'new collaborations')}</p>`;
+    if (s.special === 'admin') h += `<h3 style="margin-top:9px">${s.n}.1 ${L.admin}</h3>${rptLines(rptLang(P.admin, lang)).length ? para(P.admin) : `<p style="font-size:11px">${Y(lang === 'tr' ? 'bütçe ve satın alma özeti' : 'budget and procurement summary')}</p>`}<h3 style="margin-top:9px">${s.n}.2 ${L.team}</h3><table><thead><tr><th>${L.name}</th><th style="width:22%">${L.role}</th><th style="width:13%">${L.start}</th><th style="width:26%">${L.focus}</th></tr></thead><tbody>${teamRows}</tbody></table><h3 style="margin-top:9px">${s.n}.3 ${L.visibility}</h3>${rptLines(rptLang(P.visibility, lang)).length ? para(P.visibility) : `<p style="font-size:11px">${Y(lang === 'tr' ? 'web sitesi ve sosyal medya' : 'website and social media')}</p>`}`;
+    if (s.special === 'pubs') h += `<h3 style="margin-top:9px">${L.manus}</h3>${pubTbl('manuscript')}<h3 style="margin-top:9px">${L.abs}</h3>${pubTbl('abstract')}<h3 style="margin-top:9px">${L.pres}</h3>${pubTbl('presentation')}`;
+    if (s.special === 'collab') h += collabs.length ? `<ul style="font-size:11px;margin:3px 0 3px 16px">${collabs.map(c => `<li><b>${E(c.name || '')}</b> ${E(rptLang(c.text, lang))}</li>`).join('')}</ul>` : `<p style="font-size:11px">${Y(lang === 'tr' ? 'yeni iş birlikleri' : 'new collaborations')}</p>`;
     return h;
   }).join('');
 
@@ -6992,8 +7012,8 @@ async function generateMidtermReport(lang) {
     : `This report covers the period ${fmtD(sdate)} – ${fmtD(edate)} and continues the ${P.prev}. During this period, ${allT.length} work packages were tracked, ${allDone} of which have been completed. ${doneStreams.length ? 'Completed or submitted activities: ' + doneStreams.join('; ') + '.' : ''} ${upd.length} progress updates were entered in the weekly meetings.`;
   const introHTML = (rptLines(rptLang(P.summary, lang)).length ? para(P.summary) : `<p style="font-size:11px;margin:3px 0">${E(introAuto)}</p>`) + `<p style="font-size:11px">${Y(lang === 'tr' ? 'dönemin en önemli sonuçlarını 3–4 cümleyle özetleyin' : "summarise the period's main results in 3–4 sentences")}</p>`;
 
-  const nextAll = streams.flatMap(s => rptLines(rptLang(s.next, lang)).map(x => `${s.no}. ${x}`));
-  const respTbl = [[L.intro + ' / ' + L.glance, RPT_INTRO_RESP]].concat(streams.map(s => [s.no + '. ' + rptLang(s.title, lang), String(s.resp).split(/\s*;\s*/).filter(Boolean)]), [[L.next, RPT_NEXT_RESP]])
+  const nextAll = streams.flatMap(s => rptLines(rptLang(s.next, lang)).map(x => `${s.n}. ${x}`));
+  const respTbl = [[L.intro + ' / ' + L.glance, RPT_INTRO_RESP]].concat(streams.map(s => [s.n + '. ' + rptLang(s.title, lang), String(s.resp).split(/\s*;\s*/).filter(Boolean)]), [[L.next, RPT_NEXT_RESP]])
     .map(([a, b]) => `<tr><td>${E(a)}</td><td>${E(b.join('; '))}</td></tr>`).join('');
 
   document.getElementById('reportCutoffLabel').innerText = `${L.rtitle} · ${sdate} ➔ ${edate}`;
@@ -7005,9 +7025,9 @@ async function generateMidtermReport(lang) {
     <table style="margin-top:8px"><tbody>
       <tr><td style="width:22%"><b>${L.period}</b></td><td>${E(P.title)} (${E(sdate)} – ${E(edate)})</td><td style="width:20%"><b>${L.pi}</b></td><td>${E(P.pi)}</td></tr>
       <tr><td><b>${L.prev}</b></td><td>${E(P.prev)}</td><td><b>${L.by}</b></td><td>${E(currentUser ? currentUser.name : '-')} · ${now.toLocaleDateString(lang === 'tr' ? 'tr-TR' : 'en-GB')}</td></tr></tbody></table>
-    ${h2('', L.contents)}<div style="font-size:11px;line-height:1.6">${L.intro}<br>${L.glance}<br>${L.resp}<br>${streams.map(s => `${s.no}. ${E(rptLang(s.title, lang))}`).join('<br>')}<br>${L.next}<br>${L.appA}<br>${L.appB}</div>
+    ${h2('', L.contents)}<div style="font-size:11px;line-height:1.6">${L.intro}<br>${L.glance}<br>${L.resp}<br>${streams.map(s => `${s.n}. ${E(rptLang(s.title, lang))}`).join('<br>')}<br>${L.next}<br>${L.appA}<br>${L.appB}</div>
     ${h2('', L.intro)}${introHTML}
-    ${h2('', L.glance)}<table><thead><tr><th style="width:5%">#</th><th>${L.activity}</th><th style="width:26%">${L.lead}</th><th style="width:16%">${L.status}</th></tr></thead><tbody>${streams.map(s => `<tr><td>${s.no}</td><td>${E(rptLang(s.title, lang))}</td><td>${E(s.lead)}</td><td>${stBadge(s.status)}</td></tr>`).join('')}</tbody></table>
+    ${h2('', L.glance)}<table><thead><tr><th style="width:5%">#</th><th>${L.activity}</th><th style="width:26%">${L.lead}</th><th style="width:16%">${L.status}</th></tr></thead><tbody>${streams.map(s => `<tr><td>${s.n}</td><td>${E(rptLang(s.title, lang))}</td><td>${E(s.lead)}</td><td>${stBadge(s.status)}</td></tr>`).join('')}</tbody></table>
     ${h2('', L.resp)}<table><thead><tr><th style="width:50%">${L.section}</th><th>${L.responsible}</th></tr></thead><tbody>${respTbl}</tbody></table>
     ${secHTML}
     ${h2(12, L.next)}${nextAll.length ? `<ul style="font-size:11px;margin:3px 0 3px 16px">${nextAll.map(x => `<li>${E(x)}</li>`).join('')}</ul>` : ''}${para(P.next)}
@@ -7053,7 +7073,7 @@ function renderRptEditor() {
   let cards = '';
   const card = (id, title, kind) => `<div class="p-3 rounded-xl border border-slate-800 bg-slate-900/60 space-y-2"><div class="flex justify-between items-center"><div class="text-xs font-bold text-slate-100">${E(title)}</div>${(kind === 'pub' || kind === 'collab') ? `<button class="text-[11px] text-red-400" onclick="rptDeleteRow('${id}')">Sil</button>` : ''}</div>${RPT_FIELDS[kind].map(f => rptField(id, f, RPT.rows[id].data)).join('')}</div>`;
   if (tab === 'period') { rptEnsureRow('period', 'period', rptPeriod()); cards = card('period', 'Dönem ayarları ve genel metinler', 'period'); }
-  else if (tab === 'stream') { rptStreams().forEach(s => { rptEnsureRow('s' + s.no, 'stream', s, s.no); cards += card('s' + s.no, `${s.no}. ${s.title.en}`, 'stream'); }); }
+  else if (tab === 'stream') { rptStreams().forEach(s => { rptEnsureRow('s' + s.no, 'stream', s, s.no); cards += card('s' + s.no, `${s.n}. ${s.title.en}`, 'stream'); }); }
   else if (tab === 'pub' || tab === 'collab') {
     const rs = Object.values(RPT.rows).filter(r => r.kind === tab).sort((a, b) => a.sort - b.sort);
     cards = rs.map((r, i) => card(r.id, `#${i + 1} ${r.data.title || r.data.name || ''}`, tab)).join('') + `<button class="px-3 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-xs text-slate-100" onclick="rptAddRow('${tab}')">+ Ekle</button>`;
@@ -7096,7 +7116,7 @@ async function openRptContrib(streamNo) {
   const mine = ss.find(x => String(x.resp).includes(me));
   const allowed = ss.filter(rptCanSection);
   if (!allowed.length) { alert('Giriş yapmış olmanız gerekir.'); return; }
-  document.getElementById('rcStream').innerHTML = allowed.map(x => `<option value="${x.no}">${x.no}. ${escapeHtml(x.title.tr)}</option>`).join('');
+  document.getElementById('rcStream').innerHTML = allowed.map(x => `<option value="${x.no}">${x.n}. ${escapeHtml(x.title.tr)}</option>`).join('');
   document.getElementById('rcStream').value = String((allowed.find(x => x.no === streamNo) || allowed.find(x => x === mine) || allowed[0]).no);
   document.getElementById('rcDate').value = new Date().toISOString().slice(0, 10);
   ['rcText', 'rcLabel', 'rcValue', 'rcUrl'].forEach(i => document.getElementById(i).value = '');
@@ -7188,13 +7208,13 @@ async function openRptSection(no) {
   if (!rptCanSection(s)) { alert('Giriş yapmış olmanız gerekir.'); return; }
   const row = RPT.rows['sec_' + no], d = row ? row.data : {}, ds = d.subs || {}, E = escapeHtml, ta = 'w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-100 leading-relaxed';
   document.getElementById('rsNo').value = no;
-  document.getElementById('rsTitle').textContent = `${no}. ${s.title.tr} — Bölüm Metni`;
+  document.getElementById('rsTitle').textContent = `${s.n}. ${s.title.tr} — Bölüm Metni`;
   const subs = rptStreamTasks(s);
   document.getElementById('rsBody').innerHTML =
     `<div class="rs-block" data-key="intro"><div class="flex items-center justify-between mb-1"><label class="text-[11px] font-semibold text-slate-200">Bölüm girişi (genel paragraflar)</label><span><button class="text-[11px] text-emerald-300 mr-3" onclick="rsCopyPrompt('intro')">Claude'a yazdır (komutu kopyala)</button><button class="text-[11px] text-indigo-300" onclick="rsFillOne('intro')">Otomatik doldur</button></span></div>
-      <div class="grid md:grid-cols-2 gap-2"><div><div class="text-[10px] text-slate-500 mb-0.5">Türkçe</div><textarea rows="8" data-l="tr" class="${ta}">${E(d.tr || '')}</textarea></div><div><div class="text-[10px] text-slate-500 mb-0.5">English</div><textarea rows="8" data-l="en" class="${ta}">${E(d.en || '')}</textarea></div></div></div>` +
-    subs.map((t, i) => `<div class="rs-block" data-key="${E(t.id)}"><div class="flex items-center justify-between mb-1"><label class="text-[11px] font-semibold text-slate-200">${no}.${i + 1}. ${E(t.name)}</label><span><button class="text-[11px] text-emerald-300 mr-3" onclick="rsCopyPrompt('${E(t.id)}')">Claude'a yazdır (komutu kopyala)</button><button class="text-[11px] text-indigo-300" onclick="rsFillOne('${E(t.id)}')">Otomatik doldur</button></span></div>
-      <div class="grid md:grid-cols-2 gap-2"><div><div class="text-[10px] text-slate-500 mb-0.5">Türkçe</div><textarea rows="5" data-l="tr" class="${ta}">${E((ds[t.id] || {}).tr || '')}</textarea></div><div><div class="text-[10px] text-slate-500 mb-0.5">English</div><textarea rows="5" data-l="en" class="${ta}">${E((ds[t.id] || {}).en || '')}</textarea></div></div></div>`).join('');
+      <div class="grid md:grid-cols-2 gap-2"><div><div class="text-[10px] text-slate-500 mb-0.5">Türkçe</div><textarea rows="8" data-l="tr" class="${ta}">${E(d.tr || '')}</textarea></div><div><div class="text-[10px] text-slate-500 mb-0.5">English</div><textarea rows="8" data-l="en" class="${ta}">${E(d.en || '')}</textarea></div></div>${rsImgRow('intro')}</div>` +
+    subs.map((t, i) => `<div class="rs-block" data-key="${E(t.id)}"><div class="flex items-center justify-between mb-1"><label class="text-[11px] font-semibold text-slate-200">${s.n}.${i + 1}. ${E(t.name)}</label><span><button class="text-[11px] text-emerald-300 mr-3" onclick="rsCopyPrompt('${E(t.id)}')">Claude'a yazdır (komutu kopyala)</button><button class="text-[11px] text-indigo-300" onclick="rsFillOne('${E(t.id)}')">Otomatik doldur</button></span></div>
+      <div class="grid md:grid-cols-2 gap-2"><div><div class="text-[10px] text-slate-500 mb-0.5">Türkçe</div><textarea rows="5" data-l="tr" class="${ta}">${E((ds[t.id] || {}).tr || '')}</textarea></div><div><div class="text-[10px] text-slate-500 mb-0.5">English</div><textarea rows="5" data-l="en" class="${ta}">${E((ds[t.id] || {}).en || '')}</textarea></div></div>${rsImgRow(t.id)}</div>`).join('');
   document.getElementById('rsStatus').value = d.status || 'draft';
   window._rsLoadedAt = row ? row.updated_at : null;
   document.getElementById('rsHint').textContent = '';
@@ -7207,14 +7227,31 @@ async function openRptSection(no) {
     document.getElementById('rsHint').textContent = 'Boş alanlar toplantı güncellemeleri, görevler ve katkılardan otomatik dolduruldu. Lütfen kontrol edip kendi cümlelerinizle düzenleyin.';
   }
 }
+function rsImgRow(key) {
+  return `<div class="mt-1.5"><div class="flex flex-wrap items-center gap-2 text-[11px]"><button class="px-2 py-0.5 rounded bg-slate-800 border border-slate-700 text-slate-200" onclick="rsAddImg('${escapeHtml(key)}', false)">🖼 Görsel ekle</button><button class="px-2 py-0.5 rounded bg-slate-800 border border-slate-700 text-slate-300" onclick="rsAddImg('${escapeHtml(key)}', true)">▭ Görsel yeri ayır</button><span class="text-slate-500">Görseller bu paragrafların altında, "Şekil N" olarak çıkar.</span></div><div class="rs-imgs flex flex-wrap gap-2 mt-1.5" data-k="${escapeHtml(key)}">${rsImgsHTML(key)}</div></div>`;
+}
+function rsCurNo() { return Number(document.getElementById('rsNo').value); }
+function rsImgs(key) { return Object.values(RPT.rows).filter(r => r.kind === 'contrib' && r.data.type === 'img' && Number(r.data.stream) === rsCurNo() && (r.data.sub || 'intro') === key); }
+function rsImgsHTML(key) {
+  return rsImgs(key).map(r => `<div class="w-28 text-[10px] text-slate-400 border border-slate-700 rounded p-1">${r.data.dataUrl ? `<img src="${r.data.dataUrl}" class="w-full h-16 object-cover rounded">` : '<div class="h-16 flex items-center justify-center bg-yellow-200/10 text-yellow-300">yer ayrıldı</div>'}<div class="truncate" title="${escapeHtml(r.data.text || '')}">${escapeHtml(r.data.text || '—')}</div><button class="text-red-400" onclick="rsDelImg('${r.id}','${escapeHtml(key)}')">Sil</button></div>`).join('');
+}
+function rsRefreshImgs(key) { const el = document.querySelector(`#rsBody .rs-imgs[data-k="${key.replace(/"/g, '')}"]`); if (el) el.innerHTML = rsImgsHTML(key); }
+async function rsDelImg(id, key) { if (!confirm('Görsel silinsin mi?')) return; try { const { error } = await supabaseClient.from('report_data').delete().eq('id', id); if (error) throw error; delete RPT.rows[id]; rsRefreshImgs(key); } catch (e) { alert('Silinemedi: ' + e.message); } }
+async function rsAddImg(key, placeholder) {
+  const save = async dataUrl => { const cap = prompt('Şekil açıklaması (ör. Model karşılaştırması — hata oranları):', '') || ''; const d = { stream: rsCurNo(), sub: key === 'intro' ? '' : key, type: 'img', date: new Date().toISOString().slice(0, 10), text: cap, person_id: rptMe() }; if (dataUrl) d.dataUrl = dataUrl; try { await rptSaveRow('c_' + Date.now() + '_' + d.person_id, 'contrib', d, Date.now() % 1e9); rsRefreshImgs(key); } catch (e) { alert('Kaydedilemedi: ' + e.message); } };
+  if (placeholder) return save(null);
+  const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*';
+  inp.onchange = async () => { if (inp.files[0]) save(await rptShrinkImg(inp.files[0])); };
+  inp.click();
+}
 async function rsCopyPrompt(key) {
   const s = rptStreams().find(x => x.no === Number(document.getElementById('rsNo').value)), blk = document.querySelector(`#rsBody .rs-block[data-key="${key.replace(/"/g, '')}"]`);
   const lang = document.getElementById('rsPromptLang').value, tr = lang === 'tr', upd = rptUpdFor(s, await rptFetchUpdates()), recs = rptRecFor(s, await rptFetchRecords());
   const nm = id => ((registeredPeople || []).find(x => x.id === id) || {}).name || id, t = key === 'intro' ? null : (tasks || []).find(x => x.id === key), P = rptPeriod();
   const tk = t ? [t] : rptStreamTasks(s), cs = rptContribs().filter(c => Number(c.stream) === s.no && (!t || c.sub === t.id || !c.sub));
   const L = [];
-  L.push(tr ? `Aşağıdaki ham proje verilerini kullanarak bir araştırma projesi ara (midterm) raporunun "${s.no}. ${s.title.tr}${t ? ' — ' + t.name : ''}" bölümü için akademik rapor dilinde, geçmiş zamanlı, üçüncü tekil şahıs, AKICI PARAGRAFLAR halinde (madde işareti ve liste kullanmadan) 2-4 paragraf yaz. Verilerde olmayan rakam/olay uydurma; bilinmeyen yerlere [xx: ...] koy. Aynı konudaki bilgileri birleştir, tekrarları ele. Dönem: ${P.start} – ${P.end}.`
-    : `Using the raw project data below, write 2-4 paragraphs for the section "${s.no}. ${s.title.en}${t ? ' — ' + t.name : ''}" of a research project midterm report, in formal academic report English, past tense, third person, as FLOWING PARAGRAPHS (no bullet points or lists). Do not invent figures or events that are not in the data; put [xx: ...] where information is missing. Merge related information and remove repetition. Period: ${P.start} – ${P.end}.`);
+  L.push(tr ? `Aşağıdaki ham proje verilerini kullanarak bir araştırma projesi ara (midterm) raporunun "${s.n}. ${s.title.tr}${t ? ' — ' + t.name : ''}" bölümü için akademik rapor dilinde, geçmiş zamanlı, üçüncü tekil şahıs, AKICI PARAGRAFLAR halinde (madde işareti ve liste kullanmadan) 2-4 paragraf yaz. Verilerde olmayan rakam/olay uydurma; bilinmeyen yerlere [xx: ...] koy. Aynı konudaki bilgileri birleştir, tekrarları ele. Dönem: ${P.start} – ${P.end}.`
+    : `Using the raw project data below, write 2-4 paragraphs for the section "${s.n}. ${s.title.en}${t ? ' — ' + t.name : ''}" of a research project midterm report, in formal academic report English, past tense, third person, as FLOWING PARAGRAPHS (no bullet points or lists). Do not invent figures or events that are not in the data; put [xx: ...] where information is missing. Merge related information and remove repetition. Period: ${P.start} – ${P.end}.`);
   L.push('\n## ' + (tr ? 'Çalışma paketleri' : 'Work packages')); tk.forEach(x => L.push(`- ${x.name} (${x.startDate} – ${x.endDate}), ${x.status}, %${x.progress || 0}${x.notes ? '; ' + x.notes : ''}${(x.weeklyTodos || []).filter(w => w.text).length ? '; to-do: ' + (x.weeklyTodos || []).filter(w => w.text).map(w => w.text + ' [' + w.status + ']').join(' | ') : ''}`));
   if (upd.length) { L.push('\n## ' + (tr ? 'Haftalık toplantı güncellemeleri' : 'Weekly meeting updates')); upd.forEach(u => L.push(`- ${u.week_date} · ${nm(u.person_id)}${u.done_text ? ' · yapılanlar: ' + u.done_text : ''}${u.blockers ? ' · engeller: ' + u.blockers : ''}${u.next_text ? ' · sıradaki: ' + u.next_text : ''}${u.agenda_text ? ' · gündem: ' + u.agenda_text : ''}`)); }
   if (recs.length) { L.push('\n## ' + (tr ? 'Toplantı notları' : 'Meeting notes')); recs.forEach(r => L.push(`- ${r.week_date}: ${String(r.action_text).replace(/\s+/g, ' ').slice(0, 600)}`)); }
@@ -7241,24 +7278,60 @@ async function saveRptSection() {
     await rptSaveRow('sec_' + no, 'section', data, no); closeRptSection();
   } catch (e) { alert('Kaydedilemedi: ' + e.message + (RPT.tableMissing ? '\nreport_schema.sql çalıştırılmalı.' : '')); }
 }
+function rptTrackLabel(id) { try { for (const k of Object.keys(MEETING_TRACKS)) { const t = MEETING_TRACKS[k].find(x => x.id === id); if (t) return translate(t.labelKey); } } catch (e) {} return id; }
+async function rptSuggestions() {
+  const ss = rptStreams(), used = new Set(), out = []; ss.forEach(s => rptStreamTasks(s).forEach(t => used.add(t.id)));
+  const mods = {}; (tasks || []).filter(t => !used.has(t.id)).forEach(t => { (mods[t.module] = mods[t.module] || []).push(t.id); });
+  Object.keys(mods).forEach(m => out.push({ title: m.replace(/^\d+\.\s*/, ''), tasks: mods[m].join(', '), why: `${mods[m].length} görev hiçbir bölüme bağlı değil` }));
+  const shown = new Set(ss.map(s => s.no)), cnt = {};
+  (await rptFetchUpdates()).forEach(u => { if (['_agenda', 'full_group'].includes(u.track_id) || (RPT_TRACK2S[u.track_id] && shown.has(RPT_TRACK2S[u.track_id]))) return; cnt[u.track_id] = (cnt[u.track_id] || 0) + 1; });
+  Object.keys(cnt).forEach(k => out.push({ title: rptTrackLabel(k).replace(/\s+—.*$/, ''), tasks: '', why: `${cnt[k]} toplantı güncellemesi bu görüşme için girilmiş, bölümü yok` }));
+  return out;
+}
+async function openRptSecSettings(no, pre) {
+  const ss = rptStreams(), s = no ? ss.find(x => x.no === no) : null, set = (id, v) => document.getElementById(id).value = v || '';
+  set('rnNo', no || ''); set('rnTr', s ? s.title.tr : (pre && pre.title)); set('rnEn', s ? s.title.en : ''); set('rnLead', s ? s.lead : rptMyName()); set('rnResp', s ? s.resp : rptMyName()); set('rnTasks', s ? s.tasks : (pre && pre.tasks));
+  document.getElementById('rnHead').textContent = s ? 'Bölüm ayarları' : 'Yeni bölüm aç';
+  document.getElementById('rnDel').classList.toggle('hidden', !s);
+  const sg = document.getElementById('rnSug'); sg.innerHTML = '';
+  if (!s) { const sug = await rptSuggestions(); sg.innerHTML = sug.length ? '<div class="text-[11px] font-semibold text-slate-300 mb-1">Toplantı ve görevlerden öneriler</div>' + sug.map((x, i) => `<button class="block w-full text-left text-[11px] px-2 py-1 mb-1 rounded bg-slate-800 border border-slate-700 text-slate-200 hover:bg-slate-700" onclick='openRptSecSettings(0, ${JSON.stringify(x).replace(/'/g, '&#39;')})'>+ ${escapeHtml(x.title)} <span class="text-slate-500">— ${escapeHtml(x.why)}</span></button>`).join('') : '<div class="text-[11px] text-slate-500">Şu an öneri yok: tüm görevler ve görüşmeler bir bölüme bağlı.</div>'; }
+  document.getElementById('rptNewSecModal').classList.remove('hidden');
+}
+function closeRptSecSettings() { document.getElementById('rptNewSecModal').classList.add('hidden'); renderDashboardSummary(); }
+async function saveRptSecSettings(del) {
+  const g = i => document.getElementById(i).value.trim(), no0 = Number(g('rnNo')) || 0, ss = rptStreams();
+  if (!del && !(g('rnTr') || g('rnEn'))) { alert('Bölüm başlığı girin.'); return; }
+  if (del && !confirm('Bu bölüm rapordan kaldırılsın mı? (Yazılan metinler silinmez, bölüm gizlenir.)')) return;
+  try {
+    if (no0) { const cur = ss.find(x => x.no === no0); await rptSaveRow('s' + no0, 'stream', Object.assign({}, cur, { title: { tr: g('rnTr'), en: g('rnEn') || g('rnTr') }, lead: g('rnLead'), resp: g('rnResp'), tasks: g('rnTasks'), hidden: !!del }), no0); }
+    else { const all = Object.values(RPT.rows).filter(r => r.kind === 'stream').map(r => Number(r.data.no) || 0).concat(RPT_DEFAULT_STREAMS.map(d => d.no)), no = Math.max(...all) + 1, order = Math.max(0, ...ss.map(x => x.order != null ? x.order : x.no * 10)) + 10;
+      await rptSaveRow('s' + no, 'stream', { no, title: { tr: g('rnTr'), en: g('rnEn') || g('rnTr') }, status: 'ONGOING', lead: g('rnLead'), resp: g('rnResp'), tasks: g('rnTasks'), summary: { en: '', tr: '' }, results: { en: '', tr: '' }, next: { en: '', tr: '' }, special: '', order }, no); }
+    closeRptSecSettings();
+  } catch (e) { alert('Kaydedilemedi: ' + e.message + (RPT.tableMissing ? '\nreport_schema.sql çalıştırılmalı.' : '')); }
+}
+async function rptMoveSec(no, dir) {
+  const ss = rptStreams(), i = ss.findIndex(x => x.no === no), j = i + dir; if (i < 0 || j < 0 || j >= ss.length) return;
+  const arr = ss.slice(); [arr[i], arr[j]] = [arr[j], arr[i]];
+  try { for (let k = 0; k < arr.length; k++) { const o = arr[k], order = (k + 1) * 10; if (o.order !== order) await rptSaveRow('s' + o.no, 'stream', Object.assign({}, o, { order }), o.no); } renderDashboardSummary(); } catch (e) { alert('Sıra kaydedilemedi: ' + e.message); }
+}
 function renderRptReadiness() {
   const box = document.getElementById('rptReadiness'); if (!box) return;
   const cs = rptContribs(), E = escapeHtml, ss = rptStreams();
   const info = ss.map(s => { const row = RPT.rows['sec_' + s.no], st = row ? row.data.status : null, has = !!(row && (row.data.tr || row.data.en || Object.keys(row.data.subs || {}).length)); return { s, can: rptIsMine(s), mine: cs.filter(c => Number(c.stream) === s.no), st, has }; });
   const ready = info.filter(x => x.st === 'ready').length;
-  info.sort((a, b) => (b.can - a.can) || (a.s.no - b.s.no));
+  info.sort((a, b) => (b.can - a.can) || (a.s.n - b.s.n));
   const card = x => { const { s, can } = x, last = x.mine.length ? x.mine[x.mine.length - 1].date : null;
     const badge = x.st === 'ready' ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">Hazır ✓</span>' : (x.has ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/15 text-amber-300 border border-amber-500/30">Taslak</span>' : '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-700/40 text-slate-400 border border-slate-600">Boş</span>');
     return `<div class="p-3 rounded-xl border ${can ? 'border-indigo-500/40 bg-indigo-950/20' : 'border-slate-800 bg-slate-900/40'} space-y-2">
-      <div class="flex items-start justify-between gap-2"><div class="text-xs font-semibold text-slate-100">${s.no}. ${E(s.title.tr)}</div>${badge}</div>
+      <div class="flex items-start justify-between gap-2"><div class="text-xs font-semibold text-slate-100">${s.n}. ${E(s.title.tr)}</div>${badge}</div>
       <div class="text-[11px] text-slate-400">Sorumlu: ${E(String(s.resp).split(/\s*;\s*/).slice(0, 3).join(', '))}</div>
       <div class="text-[11px] text-slate-500">${x.mine.length} katkı${last ? ' · son: ' + E(last) : ''}</div>
-      <div class="flex gap-2 pt-1"><button class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-semibold" onclick="openRptSection(${s.no})">Bölümü yaz / düzenle</button><button class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-[11px]" onclick="openRptContrib(${s.no})">+ Katkı</button></div></div>`; };
+      <div class="flex gap-2 pt-1"><button class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-semibold" onclick="openRptSection(${s.no})">Bölümü yaz / düzenle</button><button class="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 text-[11px]" title="Ayarlar" onclick="openRptSecSettings(${s.no})">⚙</button><button class="px-1.5 py-1 rounded-lg bg-slate-800 border border-slate-700 text-slate-400 text-[11px]" onclick="rptMoveSec(${s.no},-1)">↑</button><button class="px-1.5 py-1 rounded-lg bg-slate-800 border border-slate-700 text-slate-400 text-[11px]" onclick="rptMoveSec(${s.no},1)">↓</button><button class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-[11px]" onclick="openRptContrib(${s.no})">+ Katkı</button></div></div>`; };
   const mineN = info.filter(x => x.can).length;
   box.innerHTML = `<div class="flex flex-wrap items-center justify-between gap-2 mb-3"><div class="text-xs font-bold text-slate-100">${ready}/${ss.length} bölüm hazır</div>
     <div class="flex-1 min-w-[120px] max-w-xs h-1.5 rounded-full bg-slate-800 overflow-hidden"><div class="h-full bg-emerald-500" style="width:${Math.round(ready / ss.length * 100)}%"></div></div>
     <div class="text-[11px] text-slate-400">${mineN && !rptMgr() ? `Sorumlu olduğunuz bölümler: ${mineN} (üstte, vurgulu)` : 'Herkes tüm bölümlere katkı ekleyebilir'}</div></div>
-    <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">${info.map(card).join('')}</div>`;
+    <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">${info.map(card).join('')}</div><div class="mt-3"><button class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold" onclick="openRptSecSettings(0)">+ Yeni bölüm aç</button> <span class="text-[11px] text-slate-500">Bölümler her dönem değişebilir: toplantı notları ve görevlerden öneri alın, ekleyin, sıralayın veya kaldırın.</span></div>`;
 }
 </script>
 </body>
