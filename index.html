@@ -6821,20 +6821,31 @@ function rptMissing() {
   return m;
 }
 
-// ---- Yönetici Özeti: Progress at a Glance
+// ---- Yönetici Özeti: eski görev tablosu, görevler ilgili template faaliyetinin başlığı altında gruplanır
 function renderDashboardSummary() {
   const tbody = document.getElementById('dashboardSummaryBody');
   if (!tbody) return;
-  const th = document.querySelector('#view-dashboard thead tr');
-  if (th) th.innerHTML = ['#', 'Faaliyet / Activity', 'Durum', 'İlerleme (bağlı görevler)', 'Lider'].map(h => `<th class="p-3 border-b border-slate-800">${h}</th>`).join('');
-  tbody.innerHTML = rptStreams().map(s => {
-    const st = RPT_STATUS[s.status] || RPT_STATUS.ONGOING, pr = rptStreamProgress(s), ts = rptStreamTasks(s);
-    return `<tr class="text-slate-300"><td class="p-3 border-b border-slate-800/60 font-mono text-slate-400">${s.no}</td>
-      <td class="p-3 border-b border-slate-800/60"><div class="font-semibold text-slate-100">${escapeHtml(s.title.en)}</div><div class="text-[11px] text-slate-500">${escapeHtml(s.title.tr)}</div></td>
-      <td class="p-3 border-b border-slate-800/60"><span class="px-2 py-0.5 rounded text-[10px] font-bold" style="background:${st.c}22;color:${st.c};border:1px solid ${st.c}55">${st.tr} / ${st.en}</span></td>
-      <td class="p-3 border-b border-slate-800/60 text-xs">${pr === null ? '<span class="text-slate-500">—</span>' : `<span class="font-mono text-indigo-400">${pr}%</span> <span class="text-slate-500">· ${ts.length} görev</span>`}</td>
-      <td class="p-3 border-b border-slate-800/60 text-xs">${escapeHtml(s.lead)}</td></tr>`;
-  }).join('');
+  tbody.innerHTML = '';
+  const E = escapeHtml, used = new Set();
+  const taskRow = t => `<tr class="${t.status === 'Tamamlandı' ? 'bg-emerald-950/20 font-bold text-slate-100' : 'text-slate-300'}">
+      <td class="p-3 border-b border-slate-800/60 pl-6">${t.name}</td>
+      <td class="p-3 border-b border-slate-800/60"><span class="px-2 py-0.5 rounded text-[11px] ${t.status === 'Tamamlandı' ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30' : 'bg-blue-500/20 text-blue-300 border border-blue-500/30'}">${E(statusLabel(t.status))}</span></td>
+      <td class="p-3 border-b border-slate-800/60 font-mono text-indigo-400">${t.progress}%</td>
+      <td class="p-3 border-b border-slate-800/60 text-xs">${t.notes || ''}</td></tr>`;
+  const head = (s, ts) => {
+    const st = RPT_STATUS[s.status] || RPT_STATUS.ONGOING, pr = rptStreamProgress(s);
+    return `<tr class="bg-slate-900/80"><td colspan="4" class="p-3 border-b border-slate-700">
+      <div class="flex flex-wrap items-center gap-2"><span class="font-mono text-slate-500">${s.no}.</span><span class="font-bold text-slate-100">${E(s.title.en)}</span><span class="text-[11px] text-slate-500">${E(s.title.tr)}</span>
+      <span class="px-2 py-0.5 rounded text-[10px] font-bold" style="background:${st.c}22;color:${st.c};border:1px solid ${st.c}55">${st.tr} / ${st.en}</span>
+      ${pr === null ? '' : `<span class="font-mono text-indigo-400 text-[11px]">${pr}%</span>`}</div>
+      <div class="text-[11px] text-slate-400 mt-1">Lider: ${E(s.lead)} · Sorumlular: ${E(s.resp)}</div></td></tr>`;
+  };
+  rptStreams().forEach(s => {
+    const ts = rptStreamTasks(s); ts.forEach(t => used.add(t.id));
+    tbody.insertAdjacentHTML('beforeend', head(s, ts) + ts.map(taskRow).join(''));
+  });
+  const rest = tasks.filter(t => !used.has(t.id));
+  if (rest.length) tbody.insertAdjacentHTML('beforeend', `<tr class="bg-slate-900/80"><td colspan="4" class="p-3 border-b border-slate-700 font-bold text-slate-100">Diğer görevler</td></tr>` + rest.map(taskRow).join(''));
   const m = document.getElementById('rptMissingNote');
   if (m) { const miss = rptMissing(); m.textContent = RPT.tableMissing ? 'Rapor verisi tablosu yok: report_schema.sql çalıştırılmalı (şimdilik varsayılanlar gösteriliyor).' : (miss.length ? `Rapor için ${miss.length} alan eksik (Rapor Verisi'nden doldurun).` : 'Rapor alanları tamam.'); }
 }
