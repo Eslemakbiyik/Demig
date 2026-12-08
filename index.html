@@ -572,6 +572,13 @@
             </div>
           </div>
         </div>
+        <div class="flex flex-wrap items-center gap-2 bg-indigo-950/30 border border-indigo-500/30 rounded-xl p-3">
+          <div class="text-xs font-bold text-slate-100 mr-2">Dönem Raporu (Midterm)</div>
+          <select id="rptLangSel" class="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-xs text-slate-100"><option value="en">English</option><option value="tr">Türkçe</option></select>
+          <button onclick="generateMidtermReport()" class="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg text-xs font-semibold">Raporu Üret</button>
+          <button onclick="openRptEditor()" class="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-100 rounded-lg text-xs font-semibold">Rapor Verisi (düzenle)</button>
+          <span id="rptMissingNote" class="text-[11px] text-slate-400"></span>
+        </div>
         <div class="overflow-x-auto">
           <table class="w-full text-left text-xs text-slate-300 border border-slate-800 rounded-xl overflow-hidden">
             <thead class="bg-slate-900 text-slate-400 uppercase tracking-wider">
@@ -839,6 +846,18 @@
       </div>
     </div>
     <div id="aiReportContainer" class="space-y-6 bg-slate-900/90 p-6 rounded-xl border border-slate-800 text-xs leading-relaxed"></div>
+  </div>
+</div>
+
+<div id="rptEditModal" class="fixed inset-0 z-50 hidden flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+  <div class="glass p-6 rounded-2xl w-full max-w-4xl border border-slate-700 shadow-2xl max-h-[92vh] overflow-y-auto space-y-4">
+    <div class="flex items-center justify-between"><h3 class="text-base font-bold text-slate-100">Rapor Verisi</h3><button onclick="closeRptEditor()" class="text-slate-400 hover:text-slate-100"><i data-lucide="x" class="w-5 h-5"></i></button></div>
+    <div class="flex flex-wrap gap-2">
+      <button class="rpt-tab" data-t="period" onclick="rptSwitchEdit('period')">Dönem</button><button class="rpt-tab" data-t="stream" onclick="rptSwitchEdit('stream')">Faaliyetler (1–11)</button>
+      <button class="rpt-tab" data-t="pub" onclick="rptSwitchEdit('pub')">Yayınlar</button><button class="rpt-tab" data-t="collab" onclick="rptSwitchEdit('collab')">İş birlikleri</button><button class="rpt-tab" data-t="team" onclick="rptSwitchEdit('team')">Ekip</button>
+    </div>
+    <div id="rptEditBody" class="space-y-3"></div>
+    <div class="flex justify-end gap-2 pt-2 border-t border-slate-800"><button onclick="closeRptEditor()" class="px-3 py-1.5 bg-slate-800 border border-slate-700 text-slate-200 rounded-lg text-xs">Kapat</button><button id="rptSaveBtn" onclick="saveRptEditor()" class="px-4 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg text-xs font-semibold">Kaydet</button></div>
   </div>
 </div>
 
@@ -4703,22 +4722,6 @@ function togglePureList() {
   document.getElementById('pureTeamGrid').classList.toggle('hidden');
 }
 
-function renderDashboardSummary() {
-  const tbody = document.getElementById('dashboardSummaryBody');
-  tbody.innerHTML = '';
-  tasks.forEach(t => {
-    const tr = document.createElement('tr');
-    tr.className = t.status === 'Tamamlandı' ? "bg-emerald-950/20 font-bold text-slate-100" : "text-slate-300";
-    tr.innerHTML = `
-      <td class="p-3 border-b border-slate-800/60">${t.name}</td>
-      <td class="p-3 border-b border-slate-800/60"><span class="px-2 py-0.5 rounded text-[11px] ${t.status === 'Tamamlandı' ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30' : 'bg-blue-500/20 text-blue-300 border border-blue-500/30'}">${statusLabel(t.status)}</span></td>
-      <td class="p-3 border-b border-slate-800/60 font-mono text-indigo-400">${t.progress}%</td>
-      <td class="p-3 border-b border-slate-800/60 text-xs">${t.notes}</td>
-    `;
-    tbody.appendChild(tr);
-  });
-}
-
 async function generateAIExecutiveReport() {
   const startDate = document.getElementById('reportStartDate').value || '2025-11-01';
   const endDate = document.getElementById('reportEndDate').value || '2026-08-31';
@@ -4960,6 +4963,7 @@ function switchTab(tab) {
   if (tab === 'attendance') renderAttendanceTable();
   if (tab === 'meetings') renderMeetingsSection();
   if (tab === 'settings') renderSettings();
+  if (tab === 'dashboard') loadReportData().then(renderDashboardSummary);
 }
 
 // =====================================================================
@@ -6733,6 +6737,242 @@ function editTask(id) {
   document.getElementById('modalTaskTitle').innerText = translate('edit_task_title_prefix') + ' (' + t.id + ')';
   switchTaskModalTab('main');
   document.getElementById('taskModal').classList.remove('hidden');
+}
+
+// =====================================================================
+// DÖNEM (MIDTERM) RAPORU — TR / EN
+// Veri: Supabase `report_data` (report_schema.sql). Tablo yoksa varsayılanlarla salt-okunur çalışır.
+// =====================================================================
+const RPT_STATUS = { ONGOING: { en: 'ONGOING', tr: 'DEVAM EDİYOR', c: '#1d4ed8' }, COMPLETED: { en: 'COMPLETED', tr: 'TAMAMLANDI', c: '#047857' }, SUBMITTED: { en: 'SUBMITTED', tr: 'GÖNDERİLDİ', c: '#7c3aed' }, PLANNED: { en: 'PLANNED', tr: 'PLANLANDI', c: '#64748b' } };
+const RPT_DEFAULT_STREAMS = [
+  { no: 1, en: 'Construction of the Survey Question Dataset', tr: 'Anket Sorusu Veri Setinin Oluşturulması', status: 'ONGOING', lead: ['Helin Yaren Ekmen', 'M. Tahir Kılavuz'], resp: ['Helin Yaren Ekmen', 'M. Tahir Kılavuz', 'Zeynep Uzunboy'], tasks: ['DEMIG-1.'] },
+  { no: 2, en: 'Development of a Rubric for Human Annotation', tr: 'İnsan Etiketlemesi için Rubrik Geliştirme', status: 'COMPLETED', lead: ['Ayşenur Çukur', 'F. Eslem Akbıyık'], resp: ['M. Tahir Kılavuz', 'Ayşenur Çukur', 'Fatma Eslem Akbıyık'], tasks: ['DEMIG-2.3'] },
+  { no: 3, en: 'Human Annotation of Training Dataset', tr: 'Eğitim Veri Setinin İnsan Etiketlemesi', status: 'COMPLETED', lead: ['Helin Yaren Ekmen'], resp: ['Helin Yaren Ekmen', 'Fatma Eslem Akbıyık', 'Mehmet Akif Ezerbolatoğlu'], tasks: ['DEMIG-2.1', 'DEMIG-2.2', 'DEMIG-2.4'] },
+  { no: 4, en: 'Reward Model Development', tr: 'Ödül (Reward) Modeli Geliştirme', status: 'ONGOING', lead: ['Selim Yaman'], resp: ['Selim Yaman', 'Abdüllatif Köksal', 'Helin Yaren Ekmen'], tasks: ['DEMIG-4.'] },
+  { no: 5, en: 'Paraphrase Model Preparation', tr: 'Paraphrase Modeli Hazırlığı', status: 'ONGOING', lead: ['Helin Yaren Ekmen', 'Betül Sena Köktaş'], resp: ['Betül Sena Köktaş', 'Helin Yaren Ekmen', 'M. Tahir Kılavuz'], tasks: ['DEMIG-3.'] },
+  { no: 6, en: 'AI in Survey Research Project', tr: 'Anket Araştırmasında Yapay Zekâ Projesi', status: 'ONGOING', lead: ['Betül Sena Köktaş'], resp: ['Betül Sena Köktaş'], tasks: ['DEMIG-AI-6'] },
+  { no: 7, en: 'TGSS Attitudes toward Immigrants Research', tr: 'TGSS Göçmenlere Yönelik Tutumlar Araştırması', status: 'SUBMITTED', lead: ['M. Tahir Kılavuz'], resp: ['M. Tahir Kılavuz', 'Zeynep Uzunboy', 'Ahmet Utku Akbıyık'], tasks: ['DEMIG-TGSS-7'] },
+  { no: 8, en: 'PURE Fall 2026 Project', tr: 'PURE Güz 2026 Projesi', status: 'ONGOING', lead: ['Zeynep Uzunboy'], resp: ['Zeynep Uzunboy', 'M. Tahir Kılavuz'], tasks: [] },
+  { no: 9, en: 'Administrative Matters and Project Team', tr: 'İdari Konular ve Proje Ekibi', status: 'ONGOING', lead: ['Fatma Eslem Akbıyık'], resp: ['Fatma Eslem Akbıyık', 'M. Tahir Kılavuz', 'Selim Yaman'], tasks: [] },
+  { no: 10, en: 'Publications and Dissemination', tr: 'Yayınlar ve Yaygınlaştırma', status: 'ONGOING', lead: ['M. Tahir Kılavuz'], resp: ['M. Tahir Kılavuz', 'Abdüllatif Köksal', 'Selim Yaman', 'Betül Sena Köktaş'], tasks: [] },
+  { no: 11, en: 'New Collaborations', tr: 'Yeni İş Birlikleri', status: 'PLANNED', lead: ['M. Tahir Kılavuz'], resp: ['M. Tahir Kılavuz', 'Helin Yaren Ekmen', 'Ahmet Utku Akbıyık'], tasks: [] }
+];
+const RPT_INTRO_RESP = ['Fatma Eslem Akbıyık', 'M. Tahir Kılavuz'];
+const RPT_NEXT_RESP = ['M. Tahir Kılavuz', 'Fatma Eslem Akbıyık'];
+const RPT_L = {
+  en: { rtitle: 'DEMIG Midterm Report', univ: 'Sabancı University · DEMIG Project', period: 'Reporting period', pi: 'Principal Investigator', prev: 'Continues', gen: 'Generated', by: 'Prepared by',
+    contents: 'Contents', intro: 'Introduction and Summary', glance: 'Progress at a Glance', resp: 'Section Responsibilities', section: 'Section', responsible: 'Responsible', lead: 'Lead', activity: 'Activity', status: 'Status', progress: 'Progress',
+    tasks: 'Related work packages', tid: 'ID', tname: 'Work package', summary: 'Summary', results: 'Key results', nextS: 'Next steps', admin: 'Administrative summary (budget & procurement)', team: 'Project team', visibility: 'Visibility and dissemination',
+    name: 'Name', role: 'Project role', start: 'Start date', focus: 'Focus', inst: 'Institution', manus: 'Manuscripts', abs: 'Conference abstracts', pres: 'Presentations', stage: 'Stage', venue: 'Venue', collab: 'Collaborations', next: 'Next Steps',
+    appA: 'Appendix A — Meeting log', appB: 'Appendix B — Open action items', sessions: 'Sessions', date: 'Date', action: 'Action', open: 'OPEN', none: '—', tbd: '[to be completed]', done: 'done', of: 'of' },
+  tr: { rtitle: 'DEMIG Ara (Midterm) Raporu', univ: 'Sabancı Üniversitesi · DEMIG Projesi', period: 'Rapor dönemi', pi: 'Proje Yürütücüsü', prev: 'Devamı', gen: 'Oluşturulma', by: 'Hazırlayan',
+    contents: 'İçindekiler', intro: 'Giriş ve Özet', glance: 'Genel Bakış (Progress at a Glance)', resp: 'Bölüm Sorumlulukları', section: 'Bölüm', responsible: 'Sorumlu', lead: 'Lider', activity: 'Faaliyet', status: 'Durum', progress: 'İlerleme',
+    tasks: 'İlgili çalışma paketleri', tid: 'Kod', tname: 'Çalışma paketi', summary: 'Özet', results: 'Temel sonuçlar', nextS: 'Sonraki adımlar', admin: 'İdari özet (bütçe ve satın alma)', team: 'Proje ekibi', visibility: 'Görünürlük ve yaygınlaştırma',
+    name: 'Ad', role: 'Proje rolü', start: 'Başlangıç', focus: 'Odak', inst: 'Kurum', manus: 'Makaleler', abs: 'Konferans özetleri', pres: 'Sunumlar', stage: 'Aşama', venue: 'Yer / dergi', collab: 'İş birlikleri', next: 'Sonraki Adımlar',
+    appA: 'Ek A — Toplantı kaydı', appB: 'Ek B — Açık aksiyon maddeleri', sessions: 'Oturumlar', date: 'Tarih', action: 'Aksiyon', open: 'AÇIK', none: '—', tbd: '[doldurulacak]', done: 'tamamlandı', of: '/' }
+};
+const RPT = { rows: {}, loaded: false, tableMissing: false, lang: 'en', dirty: new Set() };
+const rptMgr = () => !!currentUser && ['p1', 'p2'].includes(currentUser.id);
+const rptLang = (o, lang) => (o && (o[lang] || o.en || o.tr)) || '';
+const rptLines = s => String(s || '').split(/\n+/).map(x => x.trim()).filter(Boolean);
+
+function rptStreams() {
+  return RPT_DEFAULT_STREAMS.map(d => {
+    const row = RPT.rows['s' + d.no];
+    const o = Object.assign({ no: d.no, title: { en: d.en, tr: d.tr }, status: d.status, lead: d.lead.join('; '), resp: d.resp.join('; '), tasks: d.tasks.join(', '), summary: { en: '', tr: '' }, results: { en: '', tr: '' }, next: { en: '', tr: '' } }, row ? row.data : {});
+    return o;
+  });
+}
+function rptStreamTasks(s) {
+  const keys = String(s.tasks || '').split(',').map(x => x.trim()).filter(Boolean);
+  return (tasks || []).filter(t => keys.some(k => t.id === k || (/[.\-]$/.test(k) && t.id.startsWith(k))));
+}
+function rptStreamProgress(s) {
+  const ts = rptStreamTasks(s);
+  return ts.length ? Math.round(ts.reduce((a, t) => a + (t.progress || 0), 0) / ts.length) : null;
+}
+function rptPeriod() {
+  const r = RPT.rows.period;
+  return Object.assign({ title: 'August – December 2026', start: '2026-08-01', end: '2026-12-31', pi: 'M. Tahir Kılavuz', prev: 'First Midterm Report (Nov 2025 – Jul 2026)', summary: { en: '', tr: '' }, admin: { en: '', tr: '' }, visibility: { en: '', tr: '' }, next: { en: '', tr: '' } }, r ? r.data : {});
+}
+async function loadReportData(force) {
+  if (RPT.loaded && !force) return;
+  RPT.rows = {};
+  if (supabaseClient) {
+    const { data, error } = await supabaseClient.from('report_data').select('*').order('sort', { ascending: true });
+    if (error) { RPT.tableMissing = true; console.warn('report_data okunamadı:', error.message); }
+    else { RPT.tableMissing = false; (data || []).forEach(r => { RPT.rows[r.id] = r; }); }
+  }
+  RPT.loaded = true;
+}
+async function rptSaveRow(id, kind, data, sort) {
+  if (!supabaseClient) throw new Error('Bağlantı yok');
+  const row = { id, kind, data, sort: sort || 0, updated_at: new Date().toISOString(), updated_by: currentUser ? currentUser.name : null };
+  const { error } = await supabaseClient.from('report_data').upsert(row);
+  if (error) throw error;
+  RPT.rows[id] = row;
+}
+function rptMissing() {
+  const m = [];
+  const p = rptPeriod();
+  if (!rptLines(p.summary.en).length) m.push('Dönem özeti (EN)');
+  if (!rptLines(p.summary.tr).length) m.push('Dönem özeti (TR)');
+  rptStreams().forEach(s => { ['en', 'tr'].forEach(l => { if (!rptLines(s.summary[l]).length) m.push(`${s.no}. akış özeti (${l.toUpperCase()})`); }); });
+  return m;
+}
+
+// ---- Yönetici Özeti: Progress at a Glance
+function renderDashboardSummary() {
+  const tbody = document.getElementById('dashboardSummaryBody');
+  if (!tbody) return;
+  const th = document.querySelector('#view-dashboard thead tr');
+  if (th) th.innerHTML = ['#', 'Faaliyet / Activity', 'Durum', 'İlerleme (bağlı görevler)', 'Lider'].map(h => `<th class="p-3 border-b border-slate-800">${h}</th>`).join('');
+  tbody.innerHTML = rptStreams().map(s => {
+    const st = RPT_STATUS[s.status] || RPT_STATUS.ONGOING, pr = rptStreamProgress(s), ts = rptStreamTasks(s);
+    return `<tr class="text-slate-300"><td class="p-3 border-b border-slate-800/60 font-mono text-slate-400">${s.no}</td>
+      <td class="p-3 border-b border-slate-800/60"><div class="font-semibold text-slate-100">${escapeHtml(s.title.en)}</div><div class="text-[11px] text-slate-500">${escapeHtml(s.title.tr)}</div></td>
+      <td class="p-3 border-b border-slate-800/60"><span class="px-2 py-0.5 rounded text-[10px] font-bold" style="background:${st.c}22;color:${st.c};border:1px solid ${st.c}55">${st.tr} / ${st.en}</span></td>
+      <td class="p-3 border-b border-slate-800/60 text-xs">${pr === null ? '<span class="text-slate-500">—</span>' : `<span class="font-mono text-indigo-400">${pr}%</span> <span class="text-slate-500">· ${ts.length} görev</span>`}</td>
+      <td class="p-3 border-b border-slate-800/60 text-xs">${escapeHtml(s.lead)}</td></tr>`;
+  }).join('');
+  const m = document.getElementById('rptMissingNote');
+  if (m) { const miss = rptMissing(); m.textContent = RPT.tableMissing ? 'Rapor verisi tablosu yok: report_schema.sql çalıştırılmalı (şimdilik varsayılanlar gösteriliyor).' : (miss.length ? `Rapor için ${miss.length} alan eksik (Rapor Verisi'nden doldurun).` : 'Rapor alanları tamam.'); }
+}
+
+// ---- Rapor üretici
+async function generateMidtermReport(lang) {
+  await loadReportData();
+  lang = lang || document.getElementById('rptLangSel')?.value || 'en';
+  const L = RPT_L[lang], E = escapeHtml, P = rptPeriod(), streams = rptStreams();
+  const sdate = P.start, edate = P.end, now = new Date();
+  const stBadge = s => { const st = RPT_STATUS[s] || RPT_STATUS.ONGOING; return `<b style="color:${st.c}">${st[lang]}</b>`; };
+  const para = o => { const ls = rptLines(rptLang(o, lang)); return ls.length ? ls.map(x => `<p style="font-size:11px;margin:3px 0">${E(x)}</p>`).join('') : `<p class="muted" style="font-size:11px">${L.tbd}</p>`; };
+  const bullets = o => { const ls = rptLines(rptLang(o, lang)); return ls.length ? `<ul style="font-size:11px;margin:3px 0 3px 16px">${ls.map(x => `<li>${E(x)}</li>`).join('')}</ul>` : `<p class="muted" style="font-size:11px">${L.tbd}</p>`; };
+  const h2 = (n, t) => `<h2>${n ? n + '. ' : ''}${E(t)}</h2>`;
+  const rows = k => Object.values(RPT.rows).filter(r => r.kind === k).sort((a, b) => (a.sort - b.sort) || String(a.id).localeCompare(b.id)).map(r => r.data);
+
+  // Ek A / B
+  let appA = '';
+  try {
+    if (supabaseClient) {
+      const { data } = await supabaseClient.from('meeting_records').select('week_date,track_id,action_text,notes_link,recording_link').gte('week_date', sdate).lte('week_date', edate).order('week_date', { ascending: true });
+      const byDate = {};
+      (data || []).filter(r => r.action_text || r.notes_link || r.recording_link).forEach(r => { byDate[r.week_date] = (byDate[r.week_date] || 0) + 1; });
+      const ds = Object.keys(byDate);
+      appA = ds.length ? `<table><thead><tr><th>${L.date}</th><th style="width:20%">${L.sessions}</th></tr></thead><tbody>${ds.map(d => `<tr><td>${E(formatMeetingDate(d))}</td><td>${byDate[d]}</td></tr>`).join('')}</tbody></table>` : '';
+    }
+  } catch (e) { console.warn('Ek A', e); }
+  const today = now.toISOString().slice(0, 10);
+  const openTodos = [];
+  (tasks || []).forEach(t => { (t.weeklyTodos || []).forEach(w => {
+    if (w.status === 'Tamamlandı' || !w.text) return;
+    const ppl = (w.assigneeIds || []).map(id => (registeredPeople.find(x => x.id === id) || {}).name).filter(Boolean).join(', ');
+    openTodos.push(`<tr><td>${E(ppl || '—')}</td><td>${E(w.text)}</td><td style="white-space:nowrap">${w.endDate && w.endDate < today ? '<b style="color:#b91c1c">' + L.open + '</b>' : L.open}</td></tr>`);
+  }); });
+
+  // Ekip tablosu
+  const teamOv = {}; Object.values(RPT.rows).filter(r => r.kind === 'team').forEach(r => { teamOv[r.id.replace(/^team_/, '')] = r.data; });
+  const teamRows = (registeredPeople || []).filter(p => p.active !== false && p.grp !== 'annotator').map(p => {
+    const ov = teamOv[p.id] || {};
+    return `<tr><td>${E(p.name)}${ov.inst || p.dept ? `<br><span class="muted">${E(ov.inst || p.dept)}</span>` : ''}</td><td>${E(ov.role || p.role || '')}</td><td style="white-space:nowrap">${E(p.startDate || '')}</td><td>${E(rptLang(ov.focus, lang))}</td></tr>`;
+  }).join('');
+
+  const pubs = rows('pub'), collabs = rows('collab');
+  const pubTbl = type => { const xs = pubs.filter(x => x.type === type); return xs.length ? `<table><thead><tr><th>${L.name === 'Name' ? 'Title' : 'Başlık'}</th><th style="width:22%">${L.stage}</th><th style="width:24%">${L.venue}</th></tr></thead><tbody>${xs.map(x => `<tr><td>${E(x.title)}${x.authors ? `<br><span class="muted">${E(x.authors)}</span>` : ''}</td><td>${E(x.stage || '')}</td><td>${E(x.venue || '')}</td></tr>`).join('')}</tbody></table>` : `<p class="muted" style="font-size:11px">${L.none}</p>`; };
+
+  const secHTML = streams.map(s => {
+    const ts = rptStreamTasks(s), pr = rptStreamProgress(s);
+    let h = h2(s.no, rptLang(s.title, lang)) + `<div style="font-size:10.5px;margin-bottom:4px">${L.status}: ${stBadge(s.status)} · ${L.lead}: ${E(s.lead)}${pr === null ? '' : ` · ${L.progress}: <b>%${pr}</b>`}</div>`;
+    h += para(s.summary);
+    if (ts.length) h += `<table><thead><tr><th style="width:16%">${L.tid}</th><th>${L.tname}</th><th style="width:12%">%</th><th style="width:16%">${L.status}</th></tr></thead><tbody>${ts.map(t => `<tr><td>${E(t.id)}</td><td>${E(t.name)}</td><td>${t.progress || 0}</td><td>${E(statusLabel(t.status))}</td></tr>`).join('')}</tbody></table>`;
+    if (rptLines(rptLang(s.results, lang)).length) h += `<div style="font-size:11px;font-weight:700;margin-top:6px">${L.results}</div>` + bullets(s.results);
+    if (rptLines(rptLang(s.next, lang)).length) h += `<div style="font-size:11px;font-weight:700;margin-top:6px">${L.nextS}</div>` + bullets(s.next);
+    if (s.no === 9) h += `<h3 style="margin-top:8px">9.1 ${L.admin}</h3>${para(P.admin)}<h3 style="margin-top:8px">9.2 ${L.team}</h3><table><thead><tr><th>${L.name}</th><th style="width:22%">${L.role}</th><th style="width:13%">${L.start}</th><th style="width:26%">${L.focus}</th></tr></thead><tbody>${teamRows}</tbody></table><h3 style="margin-top:8px">9.3 ${L.visibility}</h3>${para(P.visibility)}`;
+    if (s.no === 10) h += `<h3 style="margin-top:8px">${L.manus}</h3>${pubTbl('manuscript')}<h3 style="margin-top:8px">${L.abs}</h3>${pubTbl('abstract')}<h3 style="margin-top:8px">${L.pres}</h3>${pubTbl('presentation')}`;
+    if (s.no === 11) h += collabs.length ? `<ul style="font-size:11px;margin:3px 0 3px 16px">${collabs.map(c => `<li><b>${E(c.name || '')}</b> ${E(rptLang(c.text, lang))}</li>`).join('')}</ul>` : `<p class="muted" style="font-size:11px">${L.none}</p>`;
+    return h;
+  }).join('');
+
+  const nextAll = streams.flatMap(s => rptLines(rptLang(s.next, lang)).map(x => `${s.no}. ${x}`));
+  const respTbl = [[L.intro + ' / ' + L.glance, RPT_INTRO_RESP]].concat(streams.map(s => [s.no + '. ' + rptLang(s.title, lang), String(s.resp).split(/\s*;\s*/).filter(Boolean)]), [[L.next, RPT_NEXT_RESP]])
+    .map(([a, b]) => `<tr><td>${E(a)}</td><td>${E(b.join('; '))}</td></tr>`).join('');
+
+  document.getElementById('reportCutoffLabel').innerText = `${L.rtitle} · ${sdate} ➔ ${edate}`;
+  const ttl = document.querySelector('#aiReportModal [data-i18n="ai_report_title"]'); if (ttl) ttl.innerText = L.rtitle;
+  document.getElementById('aiReportContainer').innerHTML = `<div class="rpt-page">
+    <div style="display:flex;align-items:center;gap:14px;border-bottom:3px solid #1E3A66;padding-bottom:10px">
+      <img src="${DEMIG_LOGO_DATA_URI}" alt="DEMIG" style="height:52px;width:auto">
+      <div style="flex:1"><h1>${L.rtitle}</h1><div class="muted" style="font-size:11px">${L.univ}</div></div></div>
+    <table style="margin-top:8px"><tbody>
+      <tr><td style="width:22%"><b>${L.period}</b></td><td>${E(P.title)} (${E(sdate)} – ${E(edate)})</td><td style="width:20%"><b>${L.pi}</b></td><td>${E(P.pi)}</td></tr>
+      <tr><td><b>${L.prev}</b></td><td>${E(P.prev)}</td><td><b>${L.by}</b></td><td>${E(currentUser ? currentUser.name : '-')} · ${now.toLocaleDateString(lang === 'tr' ? 'tr-TR' : 'en-GB')}</td></tr></tbody></table>
+    ${h2('', L.contents)}<div style="font-size:11px;line-height:1.6">${L.intro}<br>${L.glance}<br>${L.resp}<br>${streams.map(s => `${s.no}. ${E(rptLang(s.title, lang))}`).join('<br>')}<br>${L.next}<br>${L.appA}<br>${L.appB}</div>
+    ${h2('', L.intro)}${para(P.summary)}
+    ${h2('', L.glance)}<table><thead><tr><th style="width:5%">#</th><th>${L.activity}</th><th style="width:26%">${L.lead}</th><th style="width:16%">${L.status}</th></tr></thead><tbody>${streams.map(s => `<tr><td>${s.no}</td><td>${E(rptLang(s.title, lang))}</td><td>${E(s.lead)}</td><td>${stBadge(s.status)}</td></tr>`).join('')}</tbody></table>
+    ${h2('', L.resp)}<table><thead><tr><th style="width:50%">${L.section}</th><th>${L.responsible}</th></tr></thead><tbody>${respTbl}</tbody></table>
+    ${secHTML}
+    ${h2(12, L.next)}${nextAll.length ? `<ul style="font-size:11px;margin:3px 0 3px 16px">${nextAll.map(x => `<li>${E(x)}</li>`).join('')}</ul>` : ''}${para(P.next)}
+    ${h2('', L.appA)}${appA || `<p class="muted" style="font-size:11px">${L.none}</p>`}
+    ${h2('', L.appB)}${openTodos.length ? `<table><thead><tr><th style="width:26%">${L.responsible}</th><th>${L.action}</th><th style="width:12%">${L.status}</th></tr></thead><tbody>${openTodos.join('')}</tbody></table>` : `<p class="muted" style="font-size:11px">${L.none}</p>`}
+    <div class="sign"><span>${L.pi}: ${E(P.pi)}</span><span class="muted">DEMIG · ${now.getFullYear()}</span></div></div>`;
+  document.getElementById('aiReportContainer').className = 'rpt';
+  document.getElementById('aiReportModal').classList.remove('hidden');
+  lucide.createIcons();
+}
+
+// ---- Rapor Verisi editörü (yalnızca yöneticiler yazar)
+const RPT_FIELDS = {
+  period: [['title', 'Dönem adı', 'text'], ['start', 'Başlangıç', 'date'], ['end', 'Bitiş', 'date'], ['pi', 'PI', 'text'], ['prev', 'Önceki rapor', 'text'], ['summary', 'Giriş / dönem özeti', 'bi'], ['admin', '9.1 İdari özet (bütçe, satın alma)', 'bi'], ['visibility', '9.3 Görünürlük', 'bi'], ['next', '12. Genel sonraki adımlar', 'bi']],
+  stream: [['title', 'Başlık', 'bi1'], ['status', 'Durum', 'status'], ['lead', 'Lider(ler) (; ile)', 'text'], ['resp', 'Sorumlular (; ile)', 'text'], ['tasks', 'Bağlı görev kodları (virgül; "DEMIG-1." öneki tüm 1.x görevleri)', 'text'], ['summary', 'Özet', 'bi'], ['results', 'Temel sonuçlar (her satır bir madde)', 'bi'], ['next', 'Sonraki adımlar (her satır bir madde)', 'bi']],
+  pub: [['title', 'Başlık', 'text'], ['authors', 'Yazarlar', 'text'], ['type', 'Tür', 'pubtype'], ['stage', 'Aşama (Draft / Submitted / Accepted …)', 'text'], ['venue', 'Dergi / konferans', 'text']],
+  collab: [['name', 'Kurum / kişi', 'text'], ['text', 'Açıklama', 'bi']],
+  team: [['inst', 'Kurum', 'text'], ['role', 'Proje rolü', 'text'], ['focus', 'Odak', 'bi']]
+};
+let rptEditTab = 'period';
+function rptSet(id, path, v) { const r = RPT.rows[id]; if (!r) return; const ks = path.split('.'); let o = r.data; for (let i = 0; i < ks.length - 1; i++) o = (o[ks[i]] = o[ks[i]] || {}); o[ks[ks.length - 1]] = v; RPT.dirty.add(id); }
+function rptField(id, f, data) {
+  const [k, label, type] = f, E = escapeHtml, cls = 'w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-100';
+  const inp = (path, val, area) => area ? `<textarea rows="3" class="${cls}" oninput="rptSet('${id}','${path}',this.value)">${E(val)}</textarea>` : `<input class="${cls}" value="${E(val)}" oninput="rptSet('${id}','${path}',this.value)">`;
+  const v = data[k];
+  if (type === 'bi') return `<div><label class="block text-[11px] font-semibold text-slate-300 mb-1">${E(label)}</label><div class="grid md:grid-cols-2 gap-2"><div><div class="text-[10px] text-slate-500">English</div>${inp(k + '.en', (v || {}).en || '', true)}</div><div><div class="text-[10px] text-slate-500">Türkçe</div>${inp(k + '.tr', (v || {}).tr || '', true)}</div></div></div>`;
+  if (type === 'bi1') return `<div><label class="block text-[11px] font-semibold text-slate-300 mb-1">${E(label)}</label><div class="grid md:grid-cols-2 gap-2">${inp(k + '.en', (v || {}).en || '')}${inp(k + '.tr', (v || {}).tr || '')}</div></div>`;
+  if (type === 'status') return `<div><label class="block text-[11px] font-semibold text-slate-300 mb-1">${E(label)}</label><select class="${cls}" onchange="rptSet('${id}','${k}',this.value)">${Object.keys(RPT_STATUS).map(s => `<option value="${s}" ${v === s ? 'selected' : ''}>${RPT_STATUS[s].en} / ${RPT_STATUS[s].tr}</option>`).join('')}</select></div>`;
+  if (type === 'pubtype') return `<div><label class="block text-[11px] font-semibold text-slate-300 mb-1">${E(label)}</label><select class="${cls}" onchange="rptSet('${id}','${k}',this.value)">${[['manuscript', 'Makale / Manuscript'], ['abstract', 'Konferans özeti / Abstract'], ['presentation', 'Sunum / Presentation']].map(([a, b]) => `<option value="${a}" ${v === a ? 'selected' : ''}>${b}</option>`).join('')}</select></div>`;
+  return `<div><label class="block text-[11px] font-semibold text-slate-300 mb-1">${E(label)}</label><input ${type === 'date' ? 'type="date"' : ''} class="${cls}" value="${E(v || '')}" oninput="rptSet('${id}','${k}',this.value)"></div>`;
+}
+function rptEnsureRow(id, kind, data, sort) { if (!RPT.rows[id]) { RPT.rows[id] = { id, kind, sort: sort || 0, data }; RPT.dirty.add(id); } }
+function renderRptEditor() {
+  const box = document.getElementById('rptEditBody'); if (!box) return;
+  const tab = rptEditTab, E = escapeHtml;
+  document.querySelectorAll('.rpt-tab').forEach(b => b.className = 'rpt-tab px-3 py-1.5 rounded-lg text-xs font-semibold border ' + (b.dataset.t === tab ? 'bg-indigo-600 text-white border-indigo-500' : 'bg-slate-800 text-slate-300 border-slate-700'));
+  let cards = '';
+  const card = (id, title, kind) => `<div class="p-3 rounded-xl border border-slate-800 bg-slate-900/60 space-y-2"><div class="flex justify-between items-center"><div class="text-xs font-bold text-slate-100">${E(title)}</div>${(kind === 'pub' || kind === 'collab') ? `<button class="text-[11px] text-red-400" onclick="rptDeleteRow('${id}')">Sil</button>` : ''}</div>${RPT_FIELDS[kind].map(f => rptField(id, f, RPT.rows[id].data)).join('')}</div>`;
+  if (tab === 'period') { rptEnsureRow('period', 'period', rptPeriod()); cards = card('period', 'Dönem ayarları ve genel metinler', 'period'); }
+  else if (tab === 'stream') { rptStreams().forEach(s => { rptEnsureRow('s' + s.no, 'stream', s, s.no); cards += card('s' + s.no, `${s.no}. ${s.title.en}`, 'stream'); }); }
+  else if (tab === 'pub' || tab === 'collab') {
+    const rs = Object.values(RPT.rows).filter(r => r.kind === tab).sort((a, b) => a.sort - b.sort);
+    cards = rs.map((r, i) => card(r.id, `#${i + 1} ${r.data.title || r.data.name || ''}`, tab)).join('') + `<button class="px-3 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-xs text-slate-100" onclick="rptAddRow('${tab}')">+ Ekle</button>`;
+  } else if (tab === 'team') {
+    cards = (registeredPeople || []).filter(p => p.active !== false && p.grp !== 'annotator').map(p => { rptEnsureRow('team_' + p.id, 'team', { inst: p.dept || '', role: p.role || '', focus: { en: '', tr: '' } }); return card('team_' + p.id, p.name, 'team'); }).join('');
+  }
+  box.innerHTML = cards;
+}
+function rptAddRow(kind) { const id = kind + '_' + Date.now(); RPT.rows[id] = { id, kind, sort: Date.now() % 1e9, data: kind === 'pub' ? { type: 'manuscript' } : {} }; RPT.dirty.add(id); renderRptEditor(); }
+async function rptDeleteRow(id) { if (!confirm('Bu kayıt silinsin mi?')) return; try { if (supabaseClient) { const { error } = await supabaseClient.from('report_data').delete().eq('id', id); if (error) throw error; } delete RPT.rows[id]; RPT.dirty.delete(id); renderRptEditor(); } catch (e) { alert('Silinemedi: ' + e.message); } }
+function rptSwitchEdit(t) { rptEditTab = t; renderRptEditor(); }
+async function openRptEditor() {
+  if (!rptMgr()) { alert('Rapor verisini yalnızca yöneticiler düzenleyebilir.'); return; }
+  await loadReportData(true);
+  document.getElementById('rptEditModal').classList.remove('hidden'); renderRptEditor();
+}
+function closeRptEditor() { document.getElementById('rptEditModal').classList.add('hidden'); renderDashboardSummary(); }
+async function saveRptEditor() {
+  if (RPT.tableMissing) { alert('report_data tablosu yok. Önce report_schema.sql dosyasını Supabase SQL Editor\'de çalıştırın.'); return; }
+  const btn = document.getElementById('rptSaveBtn'); btn.disabled = true;
+  try {
+    for (const id of Array.from(RPT.dirty)) { const r = RPT.rows[id]; if (r) await rptSaveRow(id, r.kind, r.data, r.sort); RPT.dirty.delete(id); }
+    btn.textContent = 'Kaydedildi ✓'; setTimeout(() => { btn.textContent = 'Kaydet'; }, 1500);
+  } catch (e) { alert('Kaydedilemedi: ' + e.message); } finally { btn.disabled = false; }
 }
 </script>
 </body>
