@@ -206,6 +206,7 @@
       <button data-act="adminTab" data-tab="requests" id="atRequests" class="tabbtn"><span data-i18n="at_requests">Talepler (Onay)</span> <span id="reqBadge" class="hidden ml-1 bg-red-500 text-white text-[10px] font-bold rounded-full px-1.5 py-0.5"></span></button>
       <button data-act="adminTab" data-tab="staffplan" id="atStaffplan" class="tabbtn" data-i18n="at_staffplan">Personel Ödeme Planı</button>
       <button data-act="adminTab" data-tab="participation" id="atParticipation" class="tabbtn" data-i18n="at_participation">Katılım Hesabı</button>
+      <button data-act="adminTab" data-tab="galata" id="atGalata" class="tabbtn">Galata Alacak</button>
       <button data-act="adminTab" data-tab="recon" id="atRecon" class="tabbtn"><span data-i18n="at_recon">Banka Mutabakatı</span> <span id="reconBadge" class="hidden ml-1 bg-red-500 text-white text-[10px] font-bold rounded-full px-1.5 py-0.5"></span></button>
       <button data-act="adminTab" data-tab="audit" id="atAudit" class="tabbtn" data-i18n="at_audit">Geçmiş</button>
     </div>
@@ -318,6 +319,13 @@
           </table>
         </div>
       </div>
+    </div>
+
+    <!-- Galata Anket Alacakları -->
+    <div id="adm-galata" class="hidden space-y-4">
+      <div id="galataCards" class="grid grid-cols-1 sm:grid-cols-3 gap-3"></div>
+      <div class="glass rounded-2xl p-4 text-[11px] text-slate-400">Galata Anket A.Ş.'nin Demig'den alacakları: önce vergiler, sonra diğer kalemler. Durumu değiştirdikçe toplamlar güncellenir. Kaynak: Hizmet alımı takip e-tablosu (22.12.2026).</div>
+      <div id="galataTables" class="space-y-4"></div>
     </div>
 
     <!-- Banka Mutabakatı -->
@@ -958,6 +966,7 @@ let adminTab = 'summary';
 let allStaffPlan = [];
 let editingStaffPlanId = null;
 let allPartEntries = [];
+let allGalata = [];
 let editingPartId = null;
 let allRecons = [];
 let editingReconId = null;
@@ -1523,7 +1532,7 @@ function downloadCsv() {
 // =====================================================================
 function switchAdminTab(tab) {
   adminTab = tab;
-  ['summary', 'ledger', 'requests', 'staffplan', 'participation', 'recon', 'audit'].forEach((t) => {
+  ['summary', 'ledger', 'requests', 'staffplan', 'participation', 'galata', 'recon', 'audit'].forEach((t) => {
     $('at' + t[0].toUpperCase() + t.slice(1)).classList.toggle('active', t === tab);
     $('adm-' + t).classList.toggle('hidden', t !== tab);
   });
@@ -1532,16 +1541,18 @@ function switchAdminTab(tab) {
   else if (tab === 'requests') renderAdminRequests();
   else if (tab === 'staffplan') renderStaffPlan();
   else if (tab === 'participation') renderParticipation();
+  else if (tab === 'galata') renderGalata();
   else if (tab === 'recon') renderRecon();
   else if (tab === 'audit') renderAudit();
 }
 async function loadAdminData() {
-  const [entriesRes, reqRes, staffRes, partRes, reconRes] = await Promise.all([
+  const [entriesRes, reqRes, staffRes, partRes, reconRes, galataRes] = await Promise.all([
     sb.from('finance_entries').select('*').order('entry_date', { ascending: false }),
     sb.from('expense_requests').select('*').order('created_at', { ascending: false }),
     sb.from('finance_staff_plan').select('*').order('sort_order', { ascending: true }),
     sb.from('finance_participation_entries').select('*').order('entry_date', { ascending: false }),
     sb.from('finance_bank_reconciliations').select('*').order('statement_date', { ascending: false }),
+    sb.from('finance_galata_receivables').select('*').order('sort_order', { ascending: true }),
   ]);
   if (entriesRes.error) { fatal(friendlyError(entriesRes.error)); return; }
   if (reqRes.error) { fatal(friendlyError(reqRes.error)); return; }
@@ -1550,6 +1561,7 @@ async function loadAdminData() {
   allStaffPlan = staffRes.error ? [] : (staffRes.data || []);
   allPartEntries = partRes.error ? [] : (partRes.data || []);
   allRecons = reconRes.error ? [] : (reconRes.data || []);
+  allGalata = galataRes.error ? [] : (galataRes.data || []);
   updateReqBadge();
   updateReconBadge();
   fillYearSelect();
@@ -1559,6 +1571,7 @@ async function loadAdminData() {
   else if (adminTab === 'requests') renderAdminRequests();
   else if (adminTab === 'staffplan') renderStaffPlan();
   else if (adminTab === 'participation') renderParticipation();
+  else if (adminTab === 'galata') renderGalata();
   else if (adminTab === 'recon') renderRecon();
   else if (adminTab === 'audit') renderAudit();
 }
@@ -2276,6 +2289,55 @@ async function renderAudit() {
     </tr>`).join('');
 }
 
+
+// =====================================================================
+// GALATA ANKET ALACAKLARI SEKMESİ
+// =====================================================================
+const GALATA_STATUS = { alacak: 'Alacak', alindi: 'Alındı', odendi: 'Ödendi' };
+function galataSum(rows, pred) { return rows.filter(pred).reduce((s, r) => s + num(r.amount), 0); }
+function renderGalata() {
+  const cards = $('galataCards'), box = $('galataTables');
+  if (!cards || !box) return;
+  const rows = allGalata;
+  if (!rows.length) { box.innerHTML = '<div class="glass rounded-2xl p-6 text-center text-slate-500 text-xs">Kayıt yok. finance_galata_katilim_aralik2026.sql dosyasını Supabase SQL Editor\'de çalıştırın.</div>'; cards.innerHTML = ''; return; }
+  const open = (r) => r.status === 'alacak';
+  const tax = rows.filter((r) => r.kind === 'vergi'), oth = rows.filter((r) => r.kind === 'diger');
+  const totalOpen = galataSum(rows, open), totalAll = galataSum(rows, () => true);
+  cards.innerHTML = [
+    statCard('Kalan vergi alacağı', money(galataSum(tax, open)), `Toplam vergi ${money(galataSum(tax, () => true))}`, 'text-red-300'),
+    statCard('Kalan diğer alacak', money(galataSum(oth, open)), null, 'text-amber-300'),
+    statCard('Genel kalan alacak', money(totalOpen), `Alınan/ödenen ${money(totalAll - totalOpen)}`, 'text-slate-100'),
+  ].join('');
+  const sec = (title, list) => `
+    <div class="glass rounded-2xl overflow-hidden">
+      <div class="px-4 py-3 text-xs font-bold text-slate-100 bg-slate-900/60">${esc(title)}</div>
+      <div class="overflow-x-auto"><table class="w-full text-xs text-left">
+        <thead class="bg-slate-900/90 text-slate-400 uppercase tracking-wider text-[10px]"><tr>
+          <th class="p-3">Tarih</th><th class="p-3">Kalem</th><th class="p-3 text-right">Matrah</th><th class="p-3">Tür</th>
+          <th class="p-3 text-right">Tutar</th><th class="p-3">Durum</th><th class="p-3 text-right">Kalan alacak</th><th class="p-3">Not</th></tr></thead>
+        <tbody class="divide-y divide-slate-800/60">${list.map((r) => `
+          <tr class="${open(r) ? 'bg-red-500/5' : ''}">
+            <td class="p-3 whitespace-nowrap font-mono text-[11px]">${esc(r.date_label || '—')}</td>
+            <td class="p-3">${esc(r.item)}</td>
+            <td class="p-3 text-right font-mono">${r.base_amount == null ? '—' : money(r.base_amount)}</td>
+            <td class="p-3 text-slate-300">${esc(r.tax_type || '')}</td>
+            <td class="p-3 text-right font-mono font-bold">${money(r.amount)}</td>
+            <td class="p-3"><select data-galata-id="${esc(r.id)}" class="inp text-xs galata-status">${Object.keys(GALATA_STATUS).map((k) => `<option value="${k}" ${r.status === k ? 'selected' : ''}>${GALATA_STATUS[k]}</option>`).join('')}</select></td>
+            <td class="p-3 text-right font-mono ${open(r) ? 'text-red-300 font-bold' : 'text-slate-500'}">${money(open(r) ? r.amount : 0)}</td>
+            <td class="p-3 text-slate-400 max-w-[260px]">${esc(r.note || '')}</td>
+          </tr>`).join('')}
+          <tr class="bg-slate-900/60 font-bold"><td class="p-3" colspan="4">Toplam</td><td class="p-3 text-right font-mono">${money(galataSum(list, () => true))}</td><td class="p-3"></td><td class="p-3 text-right font-mono text-red-300">${money(galataSum(list, open))}</td><td class="p-3"></td></tr>
+        </tbody></table></div>
+    </div>`;
+  box.innerHTML = sec('1) Vergiler (öncelikli)', tax) + sec("2) Diğer kalemler (Galata'nın ödediği / alacağı)", oth);
+  box.querySelectorAll('.galata-status').forEach((el) => el.addEventListener('change', async () => {
+    const id = el.getAttribute('data-galata-id');
+    const { error } = await sb.from('finance_galata_receivables').update({ status: el.value, updated_at: new Date().toISOString() }).eq('id', id);
+    if (error) { toast(friendlyError(error), 'error'); return; }
+    const r = allGalata.find((x) => x.id === id); if (r) r.status = el.value;
+    renderGalata();
+  }));
+}
 </script>
 </body>
 </html>
