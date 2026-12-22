@@ -344,6 +344,7 @@
   <div id="sidebarBackdrop" onclick="closeSidebar()" class="hidden fixed inset-0 bg-black/60 z-30 md:hidden"></div>
 
   <main class="flex-1 overflow-y-auto p-4 md:p-8 space-y-6 w-full min-w-0">
+    <div id="reminderBanner" class="hidden rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-2.5 text-[12px] text-amber-200 flex flex-wrap items-center gap-3"></div>
     <div class="md:hidden flex items-center justify-between mb-2 -mt-1">
       <button onclick="openSidebar()" class="p-2 bg-slate-900 border border-slate-800 rounded-lg text-slate-300">
         <i data-lucide="menu" class="w-5 h-5"></i>
@@ -973,6 +974,10 @@
         <label class="block text-xs font-medium text-slate-300 mb-1" data-i18n="link_label">Dosya / Bağlantı Linki (URL)</label>
         <input type="url" id="subtaskLink" placeholder="https://..." class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-100">
       </div>
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-2">
+        <div><label class="block text-xs font-medium text-slate-300 mb-1">Sonuç notu (tamamlanınca: ne oldu?)</label><textarea id="weeklyTodoOutcome" rows="2" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-100"></textarea></div>
+        <div><label class="block text-xs font-medium text-slate-300 mb-1">Sonuç linki (Drive vb.)</label><input type="url" id="weeklyTodoOutcomeLink" placeholder="https://..." class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-100"></div>
+      </div>
       <div>
         <label class="block text-xs font-medium text-slate-300 mb-1" data-i18n="subtask_desc_label">Açıklama (Bu hafta ne yapılacak?)</label>
         <textarea id="subtaskText" rows="3" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-100"></textarea>
@@ -1101,6 +1106,24 @@
         </button>
       </div>
     </div>
+  </div>
+</div>
+
+<div id="todoOutcomeModal" class="fixed inset-0 z-[60] hidden flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
+  <div class="glass p-5 rounded-2xl w-full max-w-md border border-slate-700 shadow-2xl space-y-3">
+    <div class="text-sm font-bold text-slate-100">Tamamlandı 🎉 Sonuç ne oldu?</div>
+    <div id="toTitle" class="text-[11px] text-slate-400"></div>
+    <textarea id="toText" rows="3" placeholder="Tek cümle yeterli. Örn. 1.544 dosya tarandı, hata oranı %3." class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-100"></textarea>
+    <input id="toLink" type="url" placeholder="İsteğe bağlı: dosya / Drive linki (https://…)" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-100">
+    <div class="text-[10px] text-slate-500">Bu not, dönem raporuna otomatik girer; sonra tekrar yazmanız gerekmez.</div>
+    <div class="flex justify-end gap-2"><button onclick="todoOutcomeDone(false)" class="px-3 py-1.5 bg-slate-800 border border-slate-700 text-slate-300 rounded-lg text-xs">Şimdi değil</button><button onclick="todoOutcomeDone(true)" class="px-4 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg text-xs font-semibold">Kaydet</button></div>
+  </div>
+</div>
+<div id="outcomeBacklogModal" class="fixed inset-0 z-50 hidden flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
+  <div class="glass p-5 rounded-2xl w-full max-w-2xl border border-slate-700 shadow-2xl max-h-[90vh] overflow-y-auto space-y-3">
+    <div class="flex items-center justify-between"><div class="text-sm font-bold text-slate-100">Tamamladığım görevlerin sonuç notları</div><button onclick="document.getElementById('outcomeBacklogModal').classList.add('hidden')" class="text-slate-400 hover:text-slate-100"><i data-lucide="x" class="w-5 h-5"></i></button></div>
+    <div class="text-[11px] text-slate-400">Her görev için tek cümle yazın (ve istersen link ekleyin). Kaydedince satır listeden kalkar.</div>
+    <div id="outcomeBacklogList" class="space-y-2"></div>
   </div>
 </div>
 
@@ -2273,6 +2296,7 @@ async function renderPendingActionItemsPanel() {
               <div class="flex flex-col md:flex-row md:items-center gap-2 bg-slate-900/60 border border-slate-800 rounded-md p-2">
                 <div class="flex-1 min-w-0 text-[11px] text-slate-100">${escHtml(item.raw_text)}</div>
                 <div class="flex items-center gap-1.5 shrink-0">
+                  <select id="meetingActionStage-${item.id}" title="Hangi aşama (timeline başlığı) altına girsin? Otomatik önerilir." class="bg-slate-800 border border-slate-700 rounded-lg px-2 py-1 text-[11px] text-slate-100 max-w-[190px]"><option value="">Aşama: otomatik</option>${stageSelectOptions(suggestStageIdx(item, item.suggested_person_id))}</select>
                   <select id="meetingActionAssignee-${item.id}" class="bg-slate-800 border border-slate-700 rounded-lg px-2 py-1 text-[11px] text-slate-100">
                     <option value="">—</option>${peopleOpts}
                   </select>
@@ -3204,6 +3228,7 @@ async function enterApp(email) {
   startUnreadPolling();
   initChatDock();
   autoConfirmDriveSync().catch(e => console.error('Otomatik onay hatası:', e));
+  setTimeout(() => { try { renderReminders(); } catch (e) { console.warn(e); } }, 2500);
   maybeShowTourWelcome();
   mtgMaybeDriveImport().catch(e => console.error('Drive içe aktarma hatası:', e));
 }
@@ -3605,6 +3630,7 @@ function openWeeklyTodoModal(taskIdx, todoId) {
   populateWeeklyTodoAssigneeSelect();
   document.getElementById('weeklyTodoModalTitle').innerText = global ? 'Haftalık Görev Ekle' : translate('weekly_modal_add_prefix') + ' ' + tasks[taskIdx].name;
 
+  document.getElementById('weeklyTodoOutcome').value = ''; document.getElementById('weeklyTodoOutcomeLink').value = '';
   if (todoId) {
     const w = tasks[taskIdx].weeklyTodos.find(x => x.id === todoId);
     if (w) {
@@ -3616,6 +3642,8 @@ function openWeeklyTodoModal(taskIdx, todoId) {
       document.getElementById('weeklyTodoPriority').value = w.priority || 'Orta';
       document.getElementById('weeklyTodoStatus').value = w.status || 'Başlamadı';
       document.getElementById('weeklyTodoLink').value = w.link || '';
+      document.getElementById('weeklyTodoOutcome').value = w.outcome || '';
+      document.getElementById('weeklyTodoOutcomeLink').value = w.outcomeLink || '';
       document.getElementById('weeklyTodoText').value = w.text || '';
       document.getElementById('weeklyTodoModalTitle').innerText = translate('weekly_modal_edit_prefix') + ' ' + tasks[taskIdx].name;
     }
@@ -3651,11 +3679,13 @@ async function saveWeeklyTodo(e) {
     text: document.getElementById('weeklyTodoText').value,
     comments: isNew ? [] : ((tasks[taskIdx].weeklyTodos.find(w => w.id === id) || {}).comments || []),
     meetingItemId: isNew ? undefined : (tasks[taskIdx].weeklyTodos.find(w => w.id === id) || {}).meetingItemId,
-    meetingDate: isNew ? (window.__newTodoMeetingDate || undefined) : (tasks[taskIdx].weeklyTodos.find(w => w.id === id) || {}).meetingDate
+    meetingDate: isNew ? (window.__newTodoMeetingDate || undefined) : (tasks[taskIdx].weeklyTodos.find(w => w.id === id) || {}).meetingDate,
+    outcome: document.getElementById('weeklyTodoOutcome').value.trim(),
+    outcomeLink: document.getElementById('weeklyTodoOutcomeLink').value.trim()
   };
   if (id) {
     const idx = tasks[taskIdx].weeklyTodos.findIndex(w => w.id === id);
-    if (idx >= 0) tasks[taskIdx].weeklyTodos[idx] = item;
+    if (idx >= 0) tasks[taskIdx].weeklyTodos[idx] = Object.assign({}, tasks[taskIdx].weeklyTodos[idx], item);
   } else {
     tasks[taskIdx].weeklyTodos.push(item);
   }
@@ -3756,6 +3786,7 @@ async function quickToggleWeeklyTodo(ti, id) {
   w.status = w.status === 'Tamamlandı' ? 'Devam Ediyor' : 'Tamamlandı';
   await persistTask(tasks[ti]);
   renderAll();
+  if (w.status === 'Tamamlandı') askTodoOutcome(w, ti);
 }
 
 function getCurrentPersonId() {
@@ -3944,9 +3975,10 @@ async function saveTodoDetail() {
   const text = document.getElementById('todoDetailText').value.trim();
   const status = document.getElementById('todoDetailStatus').value;
   if (d.kind === 'w') {
-    d.w.text = text; d.w.status = status;
+    const wasDone = d.w.status === 'Tamamlandı'; d.w.text = text; d.w.status = status;
     await persistTask(d.t);
     renderAll();
+    if (status === 'Tamamlandı' && !wasDone) { const tix = tasks.indexOf(d.t); if (tix >= 0) askTodoOutcome(d.w, tix); }
   } else {
     if (!text) return;
     const ok = await persistMeetingItemFields(d.m, { raw_text: text, todo_status: status });
@@ -4050,8 +4082,11 @@ async function createWeeklyFromMeeting(item, personId, ti) {
 
 async function confirmItemsBulk(pairs, flush, lock) {
   if (!supabaseClient || !pairs.length) return;
-  const ti = currentTargetTaskIdx(); const touched = new Set();
+  const ti0 = currentTargetTaskIdx(); const touched = new Set(); let ti = ti0;
   for (const { item, pid } of pairs) {
+    const sel = document.getElementById('meetingActionStage-' + item.id);
+    if (sel && sel.value !== '') ti = parseInt(sel.value, 10);
+    else if (pendingTargetTaskIdx === null) { const sg = suggestStageIdx(item, pid); ti = sg !== null ? sg : ti0; } else ti = ti0;
     let q = supabaseClient.from('meeting_action_items').update({ status: 'confirmed', confirmed_person_id: pid }).eq('id', item.id);
     if (lock) q = q.eq('status', 'pending').select();   // başka bir oturum zaten onayladıysa atla (çift mail olmasın)
     const { data: upd, error } = await q;
@@ -4111,7 +4146,7 @@ async function quickToggleMeetingTodo(id) {
 }
 async function setMeetingTodoStatus(id, val) {
   const it = assignedList().find(x => String(x.id) === String(id)); if (!it) return;
-  if (it.tw) { it.tw.w.status = val; await persistTask(tasks[it.tw.ti]); await refreshMeetingTodoViews(); return; }
+  if (it.tw) { it.tw.w.status = val; await persistTask(tasks[it.tw.ti]); await refreshMeetingTodoViews(); if (val === 'Tamamlandı') askTodoOutcome(it.tw.w, it.tw.ti); return; }
   if (await persistMeetingItemFields(it.m, { todo_status: val })) await refreshMeetingTodoViews();
 }
 function assignedTaskSelectHTML(it, canAct) {
@@ -5174,7 +5209,7 @@ function mtgFindRow(key) { return meetingRows().find(r => r.key === key); }
 function mtgAfterChange() { renderAll(); renderMtg(); }
 async function mtgRowStatus(key, val) {
   const r = mtgFindRow(key); if (!r) return;
-  if (r.kind === 'w') { r.w.status = val; await persistTask(tasks[r.ti]); mtgAfterChange(); }
+  if (r.kind === 'w') { r.w.status = val; await persistTask(tasks[r.ti]); mtgAfterChange(); if (val === 'Tamamlandı') askTodoOutcome(r.w, r.ti); }
   else if (await persistMeetingItemFields(r.m, { todo_status: val })) mtgAfterChange();
 }
 function mtgRowToggle(key) { const r = mtgFindRow(key); if (r) mtgRowStatus(key, r.status === 'Tamamlandı' ? 'Devam Ediyor' : 'Tamamlandı'); }
@@ -5215,6 +5250,7 @@ async function renderMeetingsSection() {
 }
 
 function renderMtg() {
+  if (!mtgState._tfInit) { mtgState._tfInit = true; const me0 = getCurrentPersonId(); if (me0 && !mtgState.tf.person) mtgState.tf.person = me0; }
   if (!document.getElementById('mtgDetail')) return;
   mtgInitRoleView();
   if (!mtgState.sel) {
@@ -5511,9 +5547,13 @@ async function mtgUpdSave(date, tid, pid) {
     done_text: v('done') || null, next_text: v('next') || null, agenda_text: v('agenda') || null, blockers: v('blockers') || null,
     no_agenda: !!(document.getElementById(`mtgUpd-${tid}-none`) || {}).checked
   };
+  const stSel = (document.getElementById(`mtgUpd-${tid}-stage`) || {}).value;
+  const exU = mtgUpdatesFor(date).find(x => x.person_id === pid && x.track_id === tid);
+  if (stSel) row.task_id = stSel; else if (exU && exU.task_id) row.task_id = null;
   if (!row.done_text && !row.next_text && !row.agenda_text && !row.blockers && !row.no_agenda) { showMiniToast('Boş güncelleme kaydedilmedi. En az bir alanı doldurun.'); return; }
   const st = document.getElementById(`mtgUpdSt-${tid}`); if (st) { st.textContent = 'Kaydediliyor…'; st.className = 'text-[10px] font-semibold text-slate-400'; }
   if (await mtgUpsertUpdate(row)) {
+    renderReminders();
     const key = date + '|' + pid, ex = mtgState.updExtra[key]; if (ex) mtgState.updExtra[key] = ex.filter(x => x !== tid);
     showMiniToast(pid === me ? 'Güncellemen kaydedildi. Teşekkürler!' : `${mtgShort(pid)} adına kaydedildi.`);
     renderMtg();
@@ -5586,6 +5626,9 @@ function mtgUpdCardHTML(w, t, pid, onBehalf) {
       ${ta('agenda', 'Toplantıda konuşulsun · her satır bir madde', 2, 'Örn. Wave 2 sonuçları')}
       ${ta('blockers', 'Engel / destek ihtiyacı', 2, 'Örn. HPC erişimi bekleniyor')}
     </div>
+    <div class="mt-2.5 flex items-center gap-2 flex-wrap"><label class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">İlgili aşama (rapor için)</label>
+      <select id="mtgUpd-${t.id}-stage" class="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-[11px] text-slate-100 max-w-[320px]"><option value="">— seçmeyin / genel —</option>${tasks.map(x => `<option value="${escHtml(x.id)}" ${u.task_id === x.id ? 'selected' : ''}>${escHtml(x.name)}</option>`).join('')}</select>
+      <span class="text-[10px] text-slate-500">Yaptıklarınız raporda doğru bölüme girsin.</span></div>
     <div class="flex items-center justify-between mt-2.5 flex-wrap gap-2">
       <label class="flex items-center gap-1.5 text-[11px] text-slate-300 cursor-pointer"><input type="checkbox" id="mtgUpd-${t.id}-none" ${u.no_agenda ? 'checked' : ''} class="rounded border-slate-600">${needed ? 'Bu hafta bu oturuma gerek yok' : 'Konuşacak özel madde yok'}</label>
       <div class="flex items-center gap-1.5">
@@ -6976,7 +7019,7 @@ async function generateMidtermReport(lang) {
   const stWord = st => lang === 'tr' ? (st === 'Tamamlandı' ? 'tamamlanmıştır' : st === 'Devam Ediyor' ? 'devam etmektedir' : 'planlanmıştır') : (st === 'Tamamlandı' ? 'has been completed' : st === 'Devam Ediyor' ? 'is in progress' : 'is planned');
   const TRACK2S = { expert_survey: 2, synthetic_agents: 6, model_dev: 4, other_side: 8 };
   let upd = [];
-  try { if (supabaseClient) { const { data } = await supabaseClient.from('meeting_updates').select('week_date,person_id,track_id,done_text,next_text,agenda_text,blockers').gte('week_date', sdate).lte('week_date', edate).order('week_date', { ascending: true }); upd = (data || []).filter(u => ['done_text', 'next_text', 'agenda_text', 'blockers'].some(k => (u[k] || '').trim())); } } catch (e) { console.warn('meeting_updates', e); }
+  try { if (supabaseClient) { const { data } = await supabaseClient.from('meeting_updates').select('*').gte('week_date', sdate).lte('week_date', edate).order('week_date', { ascending: true }); upd = (data || []).filter(u => ['done_text', 'next_text', 'agenda_text', 'blockers'].some(k => (u[k] || '').trim())); } } catch (e) { console.warn('meeting_updates', e); }
   const recsAll = await rptFetchRecords();
   const updFor = s => upd.filter(u => TRACK2S[u.track_id] ? TRACK2S[u.track_id] === s.no : (u.track_id !== '_agenda' && String(s.resp).includes(pName(u.person_id) || '\u0000')));
   const inPeriod = t => (!t.startDate || t.startDate <= edate) && (!t.endDate || t.endDate >= sdate);
@@ -7001,7 +7044,7 @@ async function generateMidtermReport(lang) {
     h += text({ tr: sd.tr, en: sd.en }, rptLines(rptLang(s.summary, lang)).length ? rptLang(s.summary, lang) : pro.intro) + figBlock(cs.filter(c => !c.sub));
     ts.forEach((t, i) => {
       const who = (t.taggedIds || []).map(pName).filter(Boolean).join(', ');
-      h += `<h3 style="margin-top:9px;font-size:12px">${s.n}.${i + 1}. ${E(t.name)}</h3><div style="font-size:10.5px"><b>${L.responsible}: ${E(who || '—')}</b></div>${t.link ? `<div style="font-size:10px"><i>${lang === 'tr' ? 'Kaynaklar' : 'Sources'}:</i> ${E(t.link)}</div>` : ''}` + text((sd.subs || {})[t.id], pro.subs[t.id]) + figBlock(cs.filter(c => c.sub === t.id));
+      h += `<h3 style="margin-top:9px;font-size:12px">${s.n}.${i + 1}. ${E(t.name)}</h3><div style="font-size:10.5px"><b>${L.responsible}: ${E(who || '—')}</b></div>${(() => { const ls = [t.link].concat((t.weeklyTodos || []).map(w => w.outcomeLink)).filter(Boolean); return ls.length ? `<div style="font-size:10px"><i>${lang === 'tr' ? 'Kaynaklar' : 'Sources'}:</i> ${Array.from(new Set(ls)).map(u => `<a href="${E(u)}">${E(u)}</a>`).join(' · ')}</div>` : ''; })()}` + text((sd.subs || {})[t.id], pro.subs[t.id]) + figBlock(cs.filter(c => c.sub === t.id));
     });
     if (rptLines(rptLang(s.results, lang)).length) h += `<div style="font-size:11px;font-weight:700;margin-top:6px">${L.results}</div>` + bullets(s.results);
     if (rptLines(rptLang(s.next, lang)).length) h += `<div style="font-size:11px;font-weight:700;margin-top:6px">${L.nextS}</div>` + bullets(s.next);
@@ -7153,7 +7196,7 @@ async function saveRptContrib() {
 // Otomatik Türkçe taslak metni (düz metin) — sorumlu bunu başlangıç olarak alıp düzenler
 async function rptFetchUpdates() {
   const P = rptPeriod(); let upd = [];
-  try { if (supabaseClient) { const { data } = await supabaseClient.from('meeting_updates').select('week_date,person_id,track_id,done_text,next_text,agenda_text,blockers').gte('week_date', P.start).lte('week_date', P.end).order('week_date', { ascending: true }); upd = (data || []).filter(u => ['done_text', 'next_text', 'agenda_text', 'blockers'].some(k => (u[k] || '').trim())); } } catch (e) { console.warn(e); }
+  try { if (supabaseClient) { const { data } = await supabaseClient.from('meeting_updates').select('*').gte('week_date', P.start).lte('week_date', P.end).order('week_date', { ascending: true }); upd = (data || []).filter(u => ['done_text', 'next_text', 'agenda_text', 'blockers'].some(k => (u[k] || '').trim())); } } catch (e) { console.warn(e); }
   return upd;
 }
 async function rptFetchRecords() {
@@ -7165,7 +7208,7 @@ function rptRecFor(s, recs) { return (recs || []).filter(r => RPT_TRACK2S[r.trac
 const RPT_TRACK2S = { expert_survey: 2, synthetic_agents: 6, model_dev: 4, other_side: 8 };
 function rptUpdFor(s, upd) {
   const nm = id => ((registeredPeople || []).find(x => x.id === id) || {}).name || '';
-  return upd.filter(u => RPT_TRACK2S[u.track_id] ? RPT_TRACK2S[u.track_id] === s.no : (u.track_id !== '_agenda' && String(s.resp).includes(nm(u.person_id) || '\u0000')));
+  return upd.filter(u => u.task_id ? rptStreamTasks(s).some(t => t.id === u.task_id) : RPT_TRACK2S[u.track_id] ? RPT_TRACK2S[u.track_id] === s.no : (u.track_id !== '_agenda' && String(s.resp).includes(nm(u.person_id) || '\u0000')));
 }
 // ---- Otomatik taslak: madde madde değil, akıcı paragraflar
 function rptFmtD(d, lang) { try { return new Date(d + 'T12:00:00').toLocaleDateString(lang === 'tr' ? 'tr-TR' : 'en-GB', { day: 'numeric', month: 'long', year: 'numeric' }); } catch (e) { return d; } }
@@ -7201,7 +7244,9 @@ function rptProse(s, lang, upd, recs) {
     const p = [], wt = (t.weeklyTodos || []).filter(w => w.text), done = wt.filter(w => w.status === 'Tamamlandı').map(w => String(w.text).replace(/\s+/g, ' ').trim().replace(/[.!?]$/, '')), open = wt.filter(w => w.status !== 'Tamamlandı').map(w => String(w.text).replace(/\s+/g, ' ').trim().replace(/[.!?]$/, ''));
     p.push(tr ? `${t.name} (${rptFmtD(t.startDate, lang)} – ${rptFmtD(t.endDate, lang)}) %${t.progress || 0} ilerleme ile ${t.status === 'Tamamlandı' ? 'tamamlanmıştır' : t.status === 'Devam Ediyor' ? 'devam etmektedir' : 'planlanmıştır'}.${t.notes ? ' ' + rptSent(t.notes) : ''}`
                 : `${t.name} (${rptFmtD(t.startDate, lang)} – ${rptFmtD(t.endDate, lang)}) ${t.status === 'Tamamlandı' ? 'has been completed' : t.status === 'Devam Ediyor' ? 'is in progress' : 'is planned'}, at ${t.progress || 0}% progress.${t.notes ? ' ' + rptSent(t.notes) : ''}`);
-    if (done.length) p.push(tr ? `Bu kapsamda ${rptJoin(done.slice(0, 6), lang)} çalışmaları tamamlanmıştır.` : `Within this work package, the following have been completed: ${rptJoin(done.slice(0, 6), lang)}.`);
+    const oc = wt.filter(w => w.status === 'Tamamlandı' && (w.outcome || '').trim());
+    if (oc.length) p.push(oc.map(w => rptSent(String(w.text).replace(/[.!?]$/, '') + (tr ? ' tamamlanmıştır: ' : ' was completed: ') + String(w.outcome).replace(/\s+/g, ' ').trim())).join(' '));
+    if (done.length && !oc.length) p.push(tr ? `Bu kapsamda ${rptJoin(done.slice(0, 6), lang)} çalışmaları tamamlanmıştır.` : `Within this work package, the following have been completed: ${rptJoin(done.slice(0, 6), lang)}.`);
     if (open.length) p.push(tr ? `Devam eden işler arasında ${rptJoin(open.slice(0, 4), lang)} bulunmaktadır.` : `Ongoing work includes ${rptJoin(open.slice(0, 4), lang)}.`);
     const mine = cs.filter(c => c.sub === t.id), mdev = mine.filter(c => c.type === 'dev').map(c => rptSent(c.text)); if (mdev.length) p.push(mdev.join(' '));
     const mdec = mine.filter(c => c.type === 'dec'); if (mdec.length) p.push((tr ? 'Alınan kararlar: ' : 'Decisions: ') + mdec.map(c => (c.date ? rptFmtD(c.date, lang) + ' — ' : '') + String(c.text || '').replace(/[.!?]$/, '')).join('; ') + '.');
@@ -7317,7 +7362,7 @@ async function rptClaudePackage(download) {
     const row = RPT.rows['sec_' + s.no], d = row ? row.data : {};
     if ((d.tr || d.en || '').trim()) L.push(`\n### ${tr ? 'Ekibin mevcut metni' : 'Current team text'}\n${(d[lang] || d.tr || d.en || '').trim()}`);
     rptStreamTasks(s).forEach((t, i) => {
-      L.push(`\n### ${s.n}.${i + 1}. ${t.name}\n${tr ? 'Durum' : 'Status'}: ${t.status}, %${t.progress || 0}, ${t.startDate} – ${t.endDate}${t.notes ? ' — ' + t.notes : ''}${(t.weeklyTodos || []).filter(w => w.text).length ? '\nTo-do: ' + (t.weeklyTodos || []).filter(w => w.text).map(w => `${w.text} [${w.status}]`).join(' | ') : ''}\n${tr ? 'Kaynaklar' : 'Sources'}:\n${fmtSrc(srcOf(t.id))}`);
+      L.push(`\n### ${s.n}.${i + 1}. ${t.name}\n${tr ? 'Durum' : 'Status'}: ${t.status}, %${t.progress || 0}, ${t.startDate} – ${t.endDate}${t.notes ? ' — ' + t.notes : ''}${(t.weeklyTodos || []).filter(w => w.text).length ? '\nTo-do: ' + (t.weeklyTodos || []).filter(w => w.text).map(w => `${w.text} [${w.status}]${w.outcome ? ' → sonuç: ' + w.outcome : ''}${w.outcomeLink ? ' ' + w.outcomeLink : ''}`).join(' | ') : ''}\n${tr ? 'Kaynaklar' : 'Sources'}:\n${fmtSrc(srcOf(t.id))}`);
       const sd = (d.subs || {})[t.id]; if (sd && (sd.tr || sd.en)) L.push(`${tr ? 'Mevcut metin' : 'Current text'}: ${(sd[lang] || sd.tr || sd.en || '').trim()}`);
     });
     mine.filter(c => c.type !== 'src' && c.type !== 'img').forEach(c => L.push(`- [${c.type}] ${c.date || ''} ${c.label ? c.label + ': ' + c.value : (c.text || '')}`));
@@ -7379,13 +7424,91 @@ function renderRptReadiness() {
     return `<div class="p-3 rounded-xl border ${can ? 'border-indigo-500/40 bg-indigo-950/20' : 'border-slate-800 bg-slate-900/40'} space-y-2">
       <div class="flex items-start justify-between gap-2"><div class="text-xs font-semibold text-slate-100">${s.n}. ${E(s.title.tr)}</div>${badge}</div>
       <div class="text-[11px] text-slate-400">Sorumlu: ${E(String(s.resp).split(/\s*;\s*/).slice(0, 3).join(', '))}</div>
-      <div class="text-[11px] text-slate-500">${x.mine.length} katkı${last ? ' · son: ' + E(last) : ''}</div>
+      <div class="text-[11px] text-slate-500">${x.mine.length} katkı${last ? ' · son: ' + E(last) : ''} · ${rptStreamTasks(s).reduce((n, t) => n + (t.weeklyTodos || []).filter(w => w.outcome).length, 0)} sonuç notu</div>
       <div class="flex gap-2 pt-1"><button class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-semibold" onclick="openRptSection(${s.no})">Bölümü yaz / düzenle</button><button class="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 text-[11px]" title="Ayarlar" onclick="openRptSecSettings(${s.no})">⚙</button><button class="px-1.5 py-1 rounded-lg bg-slate-800 border border-slate-700 text-slate-400 text-[11px]" onclick="rptMoveSec(${s.no},-1)">↑</button><button class="px-1.5 py-1 rounded-lg bg-slate-800 border border-slate-700 text-slate-400 text-[11px]" onclick="rptMoveSec(${s.no},1)">↓</button><button class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-[11px]" onclick="openRptContrib(${s.no})">+ Katkı</button></div></div>`; };
   const mineN = info.filter(x => x.can).length;
   box.innerHTML = `<div class="flex flex-wrap items-center justify-between gap-2 mb-3"><div class="text-xs font-bold text-slate-100">${ready}/${ss.length} bölüm hazır</div>
     <div class="flex-1 min-w-[120px] max-w-xs h-1.5 rounded-full bg-slate-800 overflow-hidden"><div class="h-full bg-emerald-500" style="width:${Math.round(ready / ss.length * 100)}%"></div></div>
     <div class="text-[11px] text-slate-400">${mineN && !rptMgr() ? `Sorumlu olduğunuz bölümler: ${mineN} (üstte, vurgulu)` : 'Herkes tüm bölümlere katkı ekleyebilir'}</div></div>
     <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">${info.map(card).join('')}</div><div class="mt-3"><button class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold" onclick="openRptSecSettings(0)">+ Yeni bölüm aç</button> <span class="ml-3 text-[11px] text-slate-400">Claude paketi:</span> <select id="rptPkgLang" class="bg-slate-900 border border-slate-700 rounded px-1.5 py-1 text-[11px] text-slate-100"><option value="en">English</option><option value="tr">Türkçe</option></select> <button class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold" onclick="rptClaudePackage(false)">Kopyala</button> <button class="px-3 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-slate-200 text-xs" onclick="rptClaudePackage(true)">.md indir</button> <span class="text-[11px] text-slate-500">Bölümler her dönem değişebilir: toplantı notları ve görevlerden öneri alın, ekleyin, sıralayın veya kaldırın.</span></div>`;
+}
+
+// ---- Sonuç notu: görev tamamlanırken tek cümle + link (rapora otomatik girer)
+let _outcomeCtx = null;
+function askTodoOutcome(w, ti) {
+  if (!w || w.outcome || !tasks[ti]) return;
+  _outcomeCtx = { w, ti };
+  document.getElementById('toTitle').textContent = w.text || '';
+  document.getElementById('toText').value = ''; document.getElementById('toLink').value = w.outcomeLink || '';
+  document.getElementById('todoOutcomeModal').classList.remove('hidden');
+  setTimeout(() => document.getElementById('toText').focus(), 50);
+}
+async function todoOutcomeDone(save) {
+  const c = _outcomeCtx; document.getElementById('todoOutcomeModal').classList.add('hidden'); _outcomeCtx = null;
+  if (!c || !save) return;
+  const t = document.getElementById('toText').value.trim(), l = document.getElementById('toLink').value.trim();
+  if (!t && !l) return;
+  c.w.outcome = t; c.w.outcomeLink = l; c.w.doneAt = new Date().toISOString().slice(0, 10);
+  await persistTask(tasks[c.ti]); renderAll(); if (typeof renderMtg === 'function') renderMtg();
+  showMiniToast('Sonuç notu kaydedildi. Rapora girecek.'); renderReminders();
+}
+function myMissingOutcomes() {
+  const me = getCurrentPersonId(), out = [];
+  tasks.forEach((t, ti) => (t.weeklyTodos || []).forEach(w => { if (w.status === 'Tamamlandı' && !w.outcome && !w.outcomeLink && (w.assigneeIds || []).includes(me) && w.text) out.push({ w, ti }); }));
+  return out;
+}
+function openOutcomeBacklog() {
+  const list = myMissingOutcomes(), box = document.getElementById('outcomeBacklogList');
+  box.innerHTML = list.length ? list.map(({ w, ti }, i) => `<div class="p-2.5 rounded-lg border border-slate-800 bg-slate-900/50 space-y-1.5" id="obl-${i}">
+      <div class="text-[11px] text-slate-200">${escapeHtml(w.text)} <span class="text-slate-500">· ${escapeHtml(tasks[ti].name)}</span></div>
+      <textarea rows="2" id="obt-${i}" placeholder="Sonuç (tek cümle)" class="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1.5 text-[11px] text-slate-100"></textarea>
+      <div class="flex gap-2"><input id="obl-l-${i}" placeholder="İsteğe bağlı link" class="flex-1 bg-slate-900 border border-slate-700 rounded px-2 py-1 text-[11px] text-slate-100"><button class="px-3 py-1 bg-indigo-600 hover:bg-indigo-500 text-white rounded text-[11px] font-semibold" onclick="saveBacklogOutcome(${i})">Kaydet</button></div></div>`).join('') : '<div class="text-[11px] text-slate-500">Eksik sonuç notu yok. 👏</div>';
+  window._obl = list; document.getElementById('outcomeBacklogModal').classList.remove('hidden'); lucide.createIcons();
+}
+async function saveBacklogOutcome(i) {
+  const it = (window._obl || [])[i]; if (!it) return;
+  const t = document.getElementById('obt-' + i).value.trim(), l = document.getElementById('obl-l-' + i).value.trim();
+  if (!t && !l) return;
+  it.w.outcome = t; it.w.outcomeLink = l; it.w.doneAt = it.w.doneAt || new Date().toISOString().slice(0, 10);
+  await persistTask(tasks[it.ti]); document.getElementById('obl-' + i).remove(); renderReminders();
+}
+
+// ---- Toplantı maddesi için aşama (görev başlığı) önerisi
+const STAGE_STOP = new Set(['için', 'ile', 'olan', 'bir', 'bu', 'şu', 'ama', 'veya', 'gibi', 'daha', 'çok', 'tüm', 'hakkında', 'sonra', 'önce', 'yapmak', 'etmek', 'vermek', 'almak', 'konuşmak', 'göndermek', 'bakmak', 'hafta', 'toplantı', 'yazmak', 'hazırlamak', 'kontrol']);
+function stageTokens(x) { return String(x || '').toLocaleLowerCase('tr-TR').replace(/[^a-zçğıöşü0-9 ]/gi, ' ').split(/\s+/).filter(w => w.length >= 4 && !STAGE_STOP.has(w)); }
+function suggestStageIdx(item, pid) {
+  const toks = new Set(stageTokens(item.__text || item.raw_text)); if (!toks.size) return null;
+  let best = -1, bs = 0;
+  tasks.forEach((t, i) => {
+    const pool = new Set(stageTokens([t.name, t.module, t.notes].join(' ') + ' ' + (t.weeklyTodos || []).slice(-30).map(w => w.text).join(' ')));
+    let sc = 0; toks.forEach(w => { if (pool.has(w)) sc += 1; else if ([...pool].some(p => p.length >= 5 && w.length >= 5 && (p.startsWith(w.slice(0, 5)) || w.startsWith(p.slice(0, 5))))) sc += 0.5; });
+    if (!sc) return;
+    if ((t.taggedIds || []).includes(pid)) sc += 1;
+    sc += t.status === 'Tamamlandı' ? -1 : 0.5;
+    if (sc > bs) { bs = sc; best = i; }
+  });
+  return bs >= 1.5 ? best : null;
+}
+function stageSelectOptions(sel) {
+  const groups = {}; tasks.forEach((t, i) => { (groups[t.module || 'Diğer'] = groups[t.module || 'Diğer'] || []).push(i); });
+  return Object.keys(groups).map(g => `<optgroup label="${escHtml(g)}">${groups[g].map(i => `<option value="${i}" ${i === sel ? 'selected' : ''}>${escHtml(tasks[i].name)}</option>`).join('')}</optgroup>`).join('');
+}
+
+// ---- Hatırlatmalar: eksik haftalık güncelleme + sonuç notu eksik tamamlanan görevler
+function renderReminders() {
+  const el = document.getElementById('reminderBanner'); if (!el) return;
+  const me = getCurrentPersonId(); if (!me || typeof MEETING_WEEKS === 'undefined') { el.classList.add('hidden'); return; }
+  const parts = [];
+  // en son geçmiş (veya bugünkü) düzenli toplantı için güncelleme girildi mi?
+  const t0 = todayIso(), past = MEETING_WEEKS.filter(x => x.type !== 'extra' && x.date <= t0).map(x => x.date).sort().pop();
+  if (past && (new Date(t0) - new Date(past)) / 86400000 <= 6 && meetingUpdatesState !== 'missing' && !meetingUpdates.some(u => u.week_date === past && u.person_id === me)) {
+    parts.push(`<span>📝 <b>${escapeHtml(mtgShortDate(past))}</b> toplantısı için güncellemenizi girmediniz.</span><button onclick="mtgSelect('${past}','updates');switchTab('meetings')" class="px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-[11px] font-semibold">Güncellememi gir</button>`);
+  }
+  const miss = myMissingOutcomes();
+  if (miss.length) parts.push(`<span>✅ Tamamladığınız <b>${miss.length}</b> görevin sonuç notu eksik (rapora girer).</span><button onclick="openOutcomeBacklog()" class="px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-[11px] font-semibold">Ekle</button>`);
+  if (!parts.length) { el.classList.add('hidden'); el.innerHTML = ''; return; }
+  el.innerHTML = parts.map(p => `<div class="flex items-center gap-2">${p}</div>`).join('') + '<button class="ml-auto text-amber-300/70 hover:text-amber-100 text-[11px]" onclick="document.getElementById(\'reminderBanner\').classList.add(\'hidden\')">Gizle</button>';
+  el.classList.remove('hidden');
 }
 </script>
 </body>
