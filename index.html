@@ -279,10 +279,6 @@
         <button onclick="switchTab('dashboard')" id="tab-dashboard" class="w-full tab-btn px-3.5 py-2.5 rounded-xl text-xs font-medium flex items-center space-x-3 text-slate-400 hover:text-slate-100 hover:bg-slate-800 transition">
           <i data-lucide="pie-chart" class="w-4 h-4"></i><span data-i18n="nav_dashboard">Yönetici Özet Raporu</span>
         </button>
-        <button onclick="switchTab('chat')" id="tab-chat" class="w-full tab-btn px-3.5 py-2.5 rounded-xl text-xs font-medium flex items-center space-x-3 text-slate-400 hover:text-slate-100 hover:bg-slate-800 transition">
-          <i data-lucide="message-circle" class="w-4 h-4"></i><span data-i18n="nav_chat">Ekip Sohbeti</span>
-          <span id="chatUnreadBadge" class="hidden ml-auto bg-red-500 text-white text-[10px] font-bold rounded-full w-5 h-5 flex items-center justify-center"></span>
-        </button>
         <button onclick="switchTab('meetings')" id="tab-meetings" class="w-full tab-btn px-3.5 py-2.5 rounded-xl text-xs font-medium flex items-center space-x-3 text-slate-400 hover:text-slate-100 hover:bg-slate-800 transition">
           <i data-lucide="calendar-clock" class="w-4 h-4"></i><span data-i18n="nav_meetings">Toplantı Takvimi</span>
         </button>
@@ -2732,13 +2728,13 @@ async function renderAttendanceTable() {
 // =====================================================================
 // EKİP SOHBETİ (TEAM CHAT)
 // =====================================================================
-let currentChatTarget = 'FEEDBACK'; // grup sohbeti kaldırıldı; varsayılan: geri bildirim. null = (eski) grup, aksi halde { id, name, email }
+let currentChatTarget = null; // grup sohbeti kaldırıldı; varsayılan: geri bildirim. null = (eski) grup, aksi halde { id, name, email }
 
 function populateChatPersonList() {
   const sel = document.getElementById('chatTargetSelect');
   if (!sel) return;
   const myEmail = currentUser ? (currentUser.email || '').trim().toLowerCase() : '';
-  sel.innerHTML = `<option value="FEEDBACK">🐞 ${translate('chat_feedback_label')}</option>`
+  sel.innerHTML = `<option value="">Mesajlaşmak için kişi seçin…</option>`
     + '<optgroup label="Özel mesaj">' + registeredPeople
       .filter(p => isChatable(p) && (p.email || '').trim().toLowerCase() !== myEmail)
       .map(p => `<option value="${escHtml(p.id)}">${escHtml(p.name)}</option>`).join('') + '</optgroup>';
@@ -2748,7 +2744,7 @@ function populateChatPersonList() {
 function highlightChatTargetButton() {
   const sel = document.getElementById('chatTargetSelect');
   if (!sel) return;
-  sel.value = currentChatTarget === 'FEEDBACK' ? 'FEEDBACK' : (currentChatTarget ? currentChatTarget.id : 'FEEDBACK');
+  sel.value = currentChatTarget ? currentChatTarget.id : '';
 }
 
 let chatDockOpen = false;
@@ -2765,22 +2761,20 @@ function setChatDock(open) {
 }
 function toggleChatDock() { setChatDock(!chatDockOpen); }
 function initChatDock() {
-  populateChatPersonList(); { const ci = document.getElementById('chatInput'); if (ci) ci.setAttribute('placeholder', translate('chat_feedback_placeholder')); } loadChatMessages();
+  populateChatPersonList(); { const ci = document.getElementById('chatInput'); if (ci) ci.setAttribute('placeholder', translate('chat_input_placeholder')); } loadChatMessages();
   let open = false; try { open = localStorage.getItem('demig_chat_open') === '1'; } catch (e) {}
   setChatDock(open);
 }
 
 function selectChatTarget(personId) {
   openReactionPickerFor = null;
-  if (personId === 'FEEDBACK') {
-    currentChatTarget = 'FEEDBACK';
-  } else if (!personId || personId === '__group') {
-    currentChatTarget = 'FEEDBACK';
+  if (!personId || personId === '__group' || personId === 'FEEDBACK') {
+    currentChatTarget = null;
   } else {
     currentChatTarget = registeredPeople.find(p => p.id === personId) || null;
   }
   const input = document.getElementById('chatInput');
-  if (input) input.setAttribute('placeholder', currentChatTarget === 'FEEDBACK' ? translate('chat_feedback_placeholder') : translate('chat_input_placeholder'));
+  if (input) input.setAttribute('placeholder', translate('chat_input_placeholder'));
   highlightChatTargetButton();
   loadChatMessages();
 }
@@ -2843,12 +2837,10 @@ async function loadChatMessages() {
   if (!container) return;
 
   if (headerLabel) {
-    if (currentChatTarget === 'FEEDBACK') {
-      headerLabel.innerHTML = `<span class="truncate">🐞 ${translate('chat_feedback_label')}</span>`;
-    } else if (currentChatTarget) {
+    if (currentChatTarget) {
       headerLabel.innerHTML = `<span class="truncate">@${escHtml(currentChatTarget.name)}</span>`;
     } else {
-      headerLabel.innerHTML = `<span class="truncate">${translate('chat_group_label')}</span>`;
+      headerLabel.innerHTML = `<span class="truncate">Özel mesaj</span>`;
     }
     lucide.createIcons();
   }
@@ -2858,6 +2850,7 @@ async function loadChatMessages() {
     return;
   }
 
+  if (!currentChatTarget) { container.innerHTML = '<div class="text-center text-xs text-slate-400 mt-6">Mesajlaşmak için yukarıdan bir kişi seçin.</div>'; return; }
   const { data: msgRows, error } = await supabaseClient.from('messages').select('*').order('created_at', { ascending: true }).limit(500);
   if (error) {
     console.error('Mesajlar okunamadı:', error);
@@ -2867,13 +2860,7 @@ async function loadChatMessages() {
   const myEmail = currentUser ? (currentUser.email || '').trim().toLowerCase() : '';
   let filtered = (msgRows || []).filter(m => {
     const recipientEmail = (m.recipient_email || '').trim().toLowerCase();
-    if (currentChatTarget === 'FEEDBACK') {
-      return recipientEmail === '__feedback__';
-    }
     const isGroupMsg = !m.recipient_email;
-    if (currentChatTarget === null) {
-      return isGroupMsg;
-    }
     const targetEmail = (currentChatTarget.email || '').trim().toLowerCase();
     const senderEmail = (m.sender_email || '').trim().toLowerCase();
     return (!isGroupMsg) && recipientEmail !== '__feedback__' && (
@@ -2957,13 +2944,13 @@ async function sendChatMessage(e) {
   if (!supabaseClient) return;
   const input = document.getElementById('chatInput');
   const text = input.value.trim();
-  if (!text || !currentUser) return;
+  if (!text || !currentUser || !currentChatTarget) return;
   input.value = '';
   try {
     await supabaseClient.from('messages').insert({
       sender_name: currentUser.name,
       sender_email: currentUser.email,
-      recipient_email: currentChatTarget === 'FEEDBACK' ? '__feedback__' : (currentChatTarget ? currentChatTarget.email : null),
+      recipient_email: currentChatTarget.email,
       text: text
     });
     await loadChatMessages();
