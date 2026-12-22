@@ -316,7 +316,7 @@
     </div>
   </aside>
 
-  <div id="chatDock" class="fixed bottom-0 right-3 sm:right-6 z-[35] w-[calc(100vw-1.5rem)] sm:w-[380px] flex flex-col rounded-t-2xl border border-slate-800 border-b-0 shadow-2xl bg-slate-900 overflow-hidden" style="height:44px">
+  <div id="chatDock" style="display:none" class="hidden fixed bottom-0 right-3 sm:right-6 z-[35] w-[calc(100vw-1.5rem)] sm:w-[380px] flex flex-col rounded-t-2xl border border-slate-800 border-b-0 shadow-2xl bg-slate-900 overflow-hidden" style="height:44px">
     <div id="chatDockHeader" onclick="toggleChatDock()" role="button" class="h-11 shrink-0 px-4 flex items-center gap-2 bg-indigo-600 text-white text-xs font-semibold cursor-pointer select-none">
       <i data-lucide="message-circle" class="w-4 h-4 shrink-0"></i>
       <div id="chatHeaderLabel" class="flex items-center gap-1.5 flex-1 min-w-0 truncate"></div>
@@ -1824,10 +1824,6 @@ const TOUR_STEPS = [
     target: () => { const el = $id('reportStartDate'); return el ? el.closest('.grid') : null; } },
   { tab: 'people', placement: 'bottom', titleKey: 'tour_s8_title', descKey: 'tour_s8_desc',
     target: () => { const el = $id('attendanceTableBody'); return el ? el.closest('.glass') : null; } },
-  { tab: 'chat', placement: 'right', titleKey: 'tour_s9_title', descKey: 'tour_s9_desc',
-    target: () => $id('chatDock') },
-  { tab: 'chat', placement: 'right', titleKey: 'tour_s10_title', descKey: 'tour_s10_desc',
-    target: () => $id('chatTargetSelect') },
   { inSidebar: true, placement: 'right', titleKey: 'tour_s11_title', descKey: 'tour_s11_desc',
     target: () => { const el = $id('sidebarPersonFilter'); return el ? el.parentElement : null; } },
   { inSidebar: true, placement: 'right', titleKey: 'tour_s12_title', descKey: 'tour_s12_desc',
@@ -3204,9 +3200,7 @@ async function enterApp(email) {
   renderAll();
   document.getElementById('loadingScreen').classList.add('hidden');
   document.getElementById('app').classList.remove('hidden');
-  startChatPolling();
-  startUnreadPolling();
-  initChatDock();
+  // sohbet kaldırıldı
   autoConfirmDriveSync().catch(e => console.error('Otomatik onay hatası:', e));
   setTimeout(() => { try { renderReminders(); } catch (e) { console.warn(e); } }, 2500);
   maybeShowTourWelcome();
@@ -5035,7 +5029,7 @@ async function saveProfile() {
 
 function switchTab(tab) {
   if (tab === 'attendance') tab = 'people';
-  if (tab === 'chat') { closeSidebar(); setChatDock(true); return; }
+  if (tab === 'chat') { closeSidebar(); return; }
   ['diagrams', 'tasks', 'people', 'report', 'dashboard', 'meetings', 'settings'].forEach(t => {
     document.getElementById('view-' + t).classList.add('hidden');
     document.getElementById('tab-' + t).className = "w-full tab-btn px-3.5 py-2.5 rounded-xl text-xs font-medium flex items-center space-x-3 text-slate-400 hover:text-slate-100 hover:bg-slate-800 transition";
