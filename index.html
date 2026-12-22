@@ -279,9 +279,6 @@
         <button onclick="switchTab('dashboard')" id="tab-dashboard" class="w-full tab-btn px-3.5 py-2.5 rounded-xl text-xs font-medium flex items-center space-x-3 text-slate-400 hover:text-slate-100 hover:bg-slate-800 transition">
           <i data-lucide="pie-chart" class="w-4 h-4"></i><span data-i18n="nav_dashboard">Yönetici Özet Raporu</span>
         </button>
-        <button onclick="switchTab('attendance')" id="tab-attendance" class="w-full tab-btn px-3.5 py-2.5 rounded-xl text-xs font-medium flex items-center space-x-3 text-slate-400 hover:text-slate-100 hover:bg-slate-800 transition">
-          <i data-lucide="user-check" class="w-4 h-4"></i><span data-i18n="nav_attendance">Katılım Takibi</span>
-        </button>
         <button onclick="switchTab('chat')" id="tab-chat" class="w-full tab-btn px-3.5 py-2.5 rounded-xl text-xs font-medium flex items-center space-x-3 text-slate-400 hover:text-slate-100 hover:bg-slate-800 transition">
           <i data-lucide="message-circle" class="w-4 h-4"></i><span data-i18n="nav_chat">Ekip Sohbeti</span>
           <span id="chatUnreadBadge" class="hidden ml-auto bg-red-500 text-white text-[10px] font-bold rounded-full w-5 h-5 flex items-center justify-center"></span>
@@ -536,6 +533,26 @@
         </div>
         <div id="graduatedContainer" class="grid grid-cols-1 md:grid-cols-3 gap-3 mt-3"></div>
       </div>
+      <div class="glass p-5 rounded-2xl shadow-xl">
+        <h3 class="text-sm font-bold text-slate-100 flex items-center space-x-2"><i data-lucide="user-check" class="w-4 h-4 text-indigo-400"></i><span data-i18n="attendance_title">Katılım / Giriş Takibi</span></h3>
+        <p class="text-xs text-slate-400 mt-1" data-i18n="attendance_subtitle">Ekip üyelerinin siteye en son ne zaman giriş yaptığını ve hiç giriş yapmayanları buradan görebilirsiniz.</p>
+      </div>
+      <div class="glass rounded-2xl overflow-hidden border border-slate-800 shadow-xl">
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-xs text-slate-300">
+            <thead class="bg-slate-900/90 text-slate-400 uppercase tracking-wider border-b border-slate-800">
+              <tr>
+                <th class="p-3.5" data-i18n="th_person">Kişi</th>
+                <th class="p-3.5" data-i18n="attendance_th_role">Departman / Rol</th>
+                <th class="p-3.5" data-i18n="attendance_th_last_login">Son Giriş</th>
+                <th class="p-3.5" data-i18n="attendance_th_count">Toplam Giriş</th>
+                <th class="p-3.5" data-i18n="th_status">Durum</th>
+              </tr>
+            </thead>
+            <tbody id="attendanceTableBody" class="divide-y divide-slate-800/60"></tbody>
+          </table>
+        </div>
+      </div>
     </section>
 
     <section id="view-report" class="hidden space-y-6">
@@ -612,30 +629,6 @@
       </div>
     </section>
 
-    <section id="view-attendance" class="hidden space-y-6">
-      <div class="glass p-6 rounded-2xl shadow-xl">
-        <h2 class="text-lg font-bold text-slate-100 flex items-center space-x-2">
-          <i data-lucide="user-check" class="w-5 h-5 text-indigo-400"></i><span data-i18n="attendance_title">Katılım / Giriş Takibi</span>
-        </h2>
-        <p class="text-xs text-slate-400 mt-1" data-i18n="attendance_subtitle">Ekip üyelerinin siteye en son ne zaman giriş yaptığını ve hiç giriş yapmayanları buradan görebilirsiniz.</p>
-      </div>
-      <div class="glass rounded-2xl overflow-hidden border border-slate-800 shadow-xl">
-        <div class="overflow-x-auto">
-          <table class="w-full text-left text-xs text-slate-300">
-            <thead class="bg-slate-900/90 text-slate-400 uppercase tracking-wider border-b border-slate-800">
-              <tr>
-                <th class="p-3.5" data-i18n="th_person">Kişi</th>
-                <th class="p-3.5" data-i18n="attendance_th_role">Departman / Rol</th>
-                <th class="p-3.5" data-i18n="attendance_th_last_login">Son Giriş</th>
-                <th class="p-3.5" data-i18n="attendance_th_count">Toplam Giriş</th>
-                <th class="p-3.5" data-i18n="th_status">Durum</th>
-              </tr>
-            </thead>
-            <tbody id="attendanceTableBody" class="divide-y divide-slate-800/60"></tbody>
-          </table>
-        </div>
-      </div>
-    </section>
 
     <section id="view-settings" class="hidden space-y-5 max-w-2xl">
       <div class="glass p-6 rounded-2xl shadow-xl">
@@ -1833,7 +1826,7 @@ const TOUR_STEPS = [
     target: () => document.querySelector('#seniorTeamContainer > div:first-child') },
   { tab: 'dashboard', placement: 'bottom', titleKey: 'tour_s7_title', descKey: 'tour_s7_desc',
     target: () => { const el = $id('reportStartDate'); return el ? el.closest('.grid') : null; } },
-  { tab: 'attendance', placement: 'bottom', titleKey: 'tour_s8_title', descKey: 'tour_s8_desc',
+  { tab: 'people', placement: 'bottom', titleKey: 'tour_s8_title', descKey: 'tour_s8_desc',
     target: () => { const el = $id('attendanceTableBody'); return el ? el.closest('.glass') : null; } },
   { tab: 'chat', placement: 'right', titleKey: 'tour_s9_title', descKey: 'tour_s9_desc',
     target: () => $id('chatDock') },
@@ -1868,7 +1861,7 @@ function dismissTourWelcome() {
 }
 
 function getActiveTab() {
-  const tabs = ['diagrams', 'tasks', 'people', 'report', 'dashboard', 'attendance'];
+  const tabs = ['diagrams', 'tasks', 'people', 'report', 'dashboard'];
   return tabs.find(t => { const v = $id('view-' + t); return v && !v.classList.contains('hidden'); }) || 'diagrams';
 }
 
@@ -5047,15 +5040,16 @@ async function saveProfile() {
 }
 
 function switchTab(tab) {
+  if (tab === 'attendance') tab = 'people';
   if (tab === 'chat') { closeSidebar(); setChatDock(true); return; }
-  ['diagrams', 'tasks', 'people', 'report', 'dashboard', 'attendance', 'meetings', 'settings'].forEach(t => {
+  ['diagrams', 'tasks', 'people', 'report', 'dashboard', 'meetings', 'settings'].forEach(t => {
     document.getElementById('view-' + t).classList.add('hidden');
     document.getElementById('tab-' + t).className = "w-full tab-btn px-3.5 py-2.5 rounded-xl text-xs font-medium flex items-center space-x-3 text-slate-400 hover:text-slate-100 hover:bg-slate-800 transition";
   });
   document.getElementById('view-' + tab).classList.remove('hidden');
   document.getElementById('tab-' + tab).className = "w-full tab-btn px-3.5 py-2.5 rounded-xl text-xs font-medium flex items-center space-x-3 bg-indigo-600 text-white transition";
   closeSidebar();
-  if (tab === 'attendance') renderAttendanceTable();
+  if (tab === 'people') renderAttendanceTable();
   if (tab === 'meetings') renderMeetingsSection();
   if (tab === 'settings') renderSettings();
   if (tab === 'dashboard' || tab === 'report') loadReportData().then(renderDashboardSummary);
