@@ -4160,8 +4160,8 @@ function stageSchedule(t) {
 function assignedMiniRowHTML(it, nameOf) {
   const canAct = todoCanEdit([it.pid]); const done = it.status === 'Tamamlandı';
   return `<div class="flex flex-col md:flex-row md:items-center gap-2 bg-slate-900/60 border border-slate-800 rounded-md px-2 py-1.5 ${done ? 'opacity-60' : ''}">
-    <div class="text-[10px] text-slate-400 whitespace-nowrap md:w-[150px]">${formatMeetingDate(it.date)} · <span class="text-slate-300">${escapeHtml(nameOf(it.pid))}</span></div>
-    <div class="flex-1 min-w-0 text-[11px] text-slate-100 ${done ? 'line-through' : ''}">${escapeHtml(it.text)}</div>
+    <div class="text-[10px] text-slate-400 leading-snug shrink-0 md:w-[200px]"><div>${formatMeetingDate(it.date)}</div><div class="text-slate-300 truncate" title="${escapeHtml(nameOf(it.pid))}">${escapeHtml(nameOf(it.pid))}</div></div>
+    <div class="flex-1 min-w-0 text-[11px] text-slate-100 break-words ${done ? 'line-through' : ''}">${escapeHtml(it.text)}</div>
     <div class="flex items-center gap-1.5 shrink-0 flex-wrap">
       <select ${canAct ? '' : 'disabled'} onchange="setMeetingTodoStatus('${it.id}', this.value)" class="bg-slate-800 border border-slate-700 rounded-lg px-1.5 py-1 text-[10px] text-slate-100">${TODO_STATUSES.map(x => `<option ${x === it.status ? 'selected' : ''}>${x}</option>`).join('')}</select>
       ${assignedTaskSelectHTML(it, canAct)}
@@ -4253,6 +4253,7 @@ function renderAssignedTodosPanel(cid) {
   const done = items.filter(i => i.status === 'Tamamlandı').length;
   const vis = showDone ? items : items.filter(i => i.status !== 'Tamamlandı');   // tamamlananlar listeden kalkar
   const pids = [...new Set(vis.map(i => i.pid))].sort((a, b) => nameOf(a).localeCompare(nameOf(b), 'tr'));
+  if (assignedTodoFilter[cid] === undefined) { const me0 = getCurrentPersonId(); assignedTodoFilter[cid] = me0 && items.some(i => i.pid === me0 && i.status !== 'Tamamlandı') ? me0 : ''; }
   const flt = assignedTodoFilter[cid] || '';
   const shown = flt ? pids.filter(x => x === flt) : pids;
   const legacy = legacyConfirmed().length;
@@ -4272,7 +4273,7 @@ function renderAssignedTodosPanel(cid) {
         </select>
         ${done ? `<button onclick="assignedShowDone['${cid}']=!assignedShowDone['${cid}'];renderAssignedTodosPanel('${cid}')" class="px-2 py-1 bg-slate-800 hover:bg-slate-700 text-slate-300 text-[10px] font-semibold rounded-md">${showDone ? 'Tamamlananları gizle' : `Tamamlananları göster (${done})`}</button>` : ''}
       </div>
-      ${assignedProgressHTML(items, cid, nameOf)}
+      ${assignedProgressHTML(flt ? items.filter(i => i.pid === flt) : items, cid, nameOf)}
       ${!vis.length ? '<p class="text-[11px] text-slate-400 px-1 py-1">Açık görev yok. Tamamlananlar kapalı.</p>' : ''}
       ${legacy ? `<div class="flex items-center gap-2 flex-wrap text-[11px] text-amber-300 bg-amber-500/10 border border-amber-500/20 rounded-lg px-3 py-2">
         <span>${legacy} eski atama henüz haftalık görev formuna çevrilmedi.</span>
