@@ -580,11 +580,11 @@
           <div class="bg-slate-900/90 p-4 rounded-xl border border-slate-800 grid grid-cols-1 md:grid-cols-4 gap-4 items-end">
             <div>
               <label class="block text-[11px] font-semibold text-slate-300 mb-1" data-i18n="report_start_date">Başlangıç Tarihi</label>
-              <input type="date" id="reportStartDate" value="2025-11-01" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-slate-100">
+              <input type="date" id="reportStartDate" value="2026-08-01" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-slate-100">
             </div>
             <div>
               <label class="block text-[11px] font-semibold text-slate-300 mb-1" data-i18n="report_end_date">Bitiş Tarihi (Rapor Kesim)</label>
-              <input type="date" id="reportEndDate" value="2026-08-31" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-slate-100">
+              <input type="date" id="reportEndDate" value="2026-12-31" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-slate-100">
             </div>
             <div>
               <label class="block text-[11px] font-semibold text-slate-300 mb-1" data-i18n="report_task_filter">Görev / Aşama Filtresi</label>
@@ -601,7 +601,7 @@
             </div>
             <div>
               <button onclick="generateAIExecutiveReport()" class="w-full py-2 bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white font-semibold text-xs rounded-lg shadow-lg flex items-center justify-center space-x-2 transition">
-                <i data-lucide="file-text" class="w-4 h-4"></i><span data-i18n="report_generate_btn">Filtreli AI Raporu Üret</span>
+                <i data-lucide="file-text" class="w-4 h-4"></i><span data-i18n="report_generate_btn">Filtreli Raporu Üret (Midterm formatı)</span>
               </button>
             </div>
           </div>
@@ -4811,6 +4811,13 @@ function togglePureList() {
 }
 
 async function generateAIExecutiveReport() {
+  const picked = new Set(Array.from(document.querySelectorAll('.report-task-cb:checked')).map(c => c.value));
+  if (picked.size === 0) { alert('Rapor için en az bir görev seçin.'); return; }
+  const all = document.querySelectorAll('.report-task-cb').length;
+  const lang = (document.getElementById('rptLangSel') || {}).value || 'tr';
+  return generateMidtermReport(lang, { start: document.getElementById('reportStartDate').value, end: document.getElementById('reportEndDate').value, picked: picked.size === all ? null : picked });
+}
+async function generateAIExecutiveReportLegacy() {
   const startDate = document.getElementById('reportStartDate').value || '2025-11-01';
   const endDate = document.getElementById('reportEndDate').value || '2026-08-31';
   const picked = new Set(Array.from(document.querySelectorAll('.report-task-cb:checked')).map(c => c.value));
@@ -6899,7 +6906,7 @@ function rptStreams() {
 }
 function rptStreamTasks(s) {
   const keys = String(s.tasks || '').split(',').map(x => x.trim()).filter(Boolean);
-  return (tasks || []).filter(t => keys.some(k => t.id === k || (/[.\-]$/.test(k) && t.id.startsWith(k))));
+  return (tasks || []).filter(t => keys.some(k => t.id === k || (/[.\-]$/.test(k) && t.id.startsWith(k))) && (!window.RPT_PICK || window.RPT_PICK.has(t.id)));
 }
 function rptStreamProgress(s) {
   const ts = rptStreamTasks(s);
@@ -6966,10 +6973,13 @@ function renderDashboardSummary() {
 }
 
 // ---- Rapor üretici
-async function generateMidtermReport(lang) {
+async function generateMidtermReport(lang, opts) {
   await loadReportData();
+  window.RPT_PICK = (opts && opts.picked) || null;
   lang = lang || document.getElementById('rptLangSel')?.value || 'en';
-  const L = RPT_L[lang], E = escapeHtml, P = rptPeriod(), streams = rptStreams();
+  const L = RPT_L[lang], E = escapeHtml, P = Object.assign({}, rptPeriod(), (opts && opts.start) ? { start: opts.start } : {}, (opts && opts.end) ? { end: opts.end } : {});
+  let streams = rptStreams();
+  if (window.RPT_PICK) streams = streams.filter(s => s.special || rptStreamTasks(s).length);
   const sdate = P.start, edate = P.end, now = new Date();
   const stBadge = s => { const st = RPT_STATUS[s] || RPT_STATUS.ONGOING; return `<b style="color:${st.c}">${st[lang]}</b>`; };
   const para = o => { const ls = rptLines(rptLang(o, lang)); return ls.length ? ls.map(x => `<p style="font-size:11px;margin:3px 0">${E(x)}</p>`).join('') : `<p class="muted" style="font-size:11px">${L.tbd}</p>`; };
@@ -7081,6 +7091,7 @@ async function generateMidtermReport(lang) {
   document.getElementById('aiReportContainer').className = 'rpt';
   document.getElementById('aiReportContainer').contentEditable = 'true';
   document.getElementById('aiReportModal').classList.remove('hidden');
+  window.RPT_PICK = null;
   lucide.createIcons();
 }
 function downloadReportWord() {
