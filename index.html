@@ -2739,13 +2739,13 @@ async function renderAttendanceTable() {
 // =====================================================================
 // EKİP SOHBETİ (TEAM CHAT)
 // =====================================================================
-let currentChatTarget = null; // null = grup sohbeti, aksi halde { id, name, email }
+let currentChatTarget = 'FEEDBACK'; // grup sohbeti kaldırıldı; varsayılan: geri bildirim. null = (eski) grup, aksi halde { id, name, email }
 
 function populateChatPersonList() {
   const sel = document.getElementById('chatTargetSelect');
   if (!sel) return;
   const myEmail = currentUser ? (currentUser.email || '').trim().toLowerCase() : '';
-  sel.innerHTML = `<option value="__group">👥 ${translate('chat_group_label')}</option><option value="FEEDBACK">🐞 ${translate('chat_feedback_label')}</option>`
+  sel.innerHTML = `<option value="FEEDBACK">🐞 ${translate('chat_feedback_label')}</option>`
     + '<optgroup label="Özel mesaj">' + registeredPeople
       .filter(p => isChatable(p) && (p.email || '').trim().toLowerCase() !== myEmail)
       .map(p => `<option value="${escHtml(p.id)}">${escHtml(p.name)}</option>`).join('') + '</optgroup>';
@@ -2755,7 +2755,7 @@ function populateChatPersonList() {
 function highlightChatTargetButton() {
   const sel = document.getElementById('chatTargetSelect');
   if (!sel) return;
-  sel.value = currentChatTarget === 'FEEDBACK' ? 'FEEDBACK' : (currentChatTarget ? currentChatTarget.id : '__group');
+  sel.value = currentChatTarget === 'FEEDBACK' ? 'FEEDBACK' : (currentChatTarget ? currentChatTarget.id : 'FEEDBACK');
 }
 
 let chatDockOpen = false;
@@ -2772,7 +2772,7 @@ function setChatDock(open) {
 }
 function toggleChatDock() { setChatDock(!chatDockOpen); }
 function initChatDock() {
-  populateChatPersonList(); loadChatMessages();
+  populateChatPersonList(); { const ci = document.getElementById('chatInput'); if (ci) ci.setAttribute('placeholder', translate('chat_feedback_placeholder')); } loadChatMessages();
   let open = false; try { open = localStorage.getItem('demig_chat_open') === '1'; } catch (e) {}
   setChatDock(open);
 }
@@ -2781,8 +2781,8 @@ function selectChatTarget(personId) {
   openReactionPickerFor = null;
   if (personId === 'FEEDBACK') {
     currentChatTarget = 'FEEDBACK';
-  } else if (!personId) {
-    currentChatTarget = null;
+  } else if (!personId || personId === '__group') {
+    currentChatTarget = 'FEEDBACK';
   } else {
     currentChatTarget = registeredPeople.find(p => p.id === personId) || null;
   }
